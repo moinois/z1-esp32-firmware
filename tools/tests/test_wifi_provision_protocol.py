@@ -18,12 +18,12 @@ class WifiProvisionProtocolTests(unittest.TestCase):
 
     def test_build_wifi_command_uses_general_command_frame(self) -> None:
         """Builds the exact command consumed by the firmware WLAN parser."""
-        frame = build_wifi_command("Away", "SailWithMe")
+        frame = build_wifi_command("TestNetwork", "TestPassword")
 
         self.assertEqual(frame[0], 0x86)
         self.assertEqual(frame[1], 0x68)
         self.assertEqual(frame[4], GENERAL_COMMAND)
-        self.assertEqual(frame[5:-4], b"wlan -s Away SailWithMe")
+        self.assertEqual(frame[5:-4], b"wlan -s TestNetwork TestPassword")
 
     def test_command_escapes_whitespace_and_reserved_bytes(self) -> None:
         """Encodes credentials so firmware tokenization preserves their value."""

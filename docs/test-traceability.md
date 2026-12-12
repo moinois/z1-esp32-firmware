@@ -150,11 +150,13 @@ python3 -m pytest tools/tests -q
 Read-only HIL with live Wi-Fi/BLE and mock storage/camera/controller:
 
 ```sh
-Z1_HIL_HOST=192.168.8.119 Z1_HIL_MOCK_SD=1 \
-Z1_HIL_MOCK_CONTROLLER=1 Z1_HIL_MOCK_CAMERA=1 Z1_HIL_BLE=1 \
-Z1_HIL_WIFI_SSID=Away Z1_HIL_WIFI_PASSWORD=SailWithMe \
 python3 -m pytest tests/hardware -m 'hardware and not mutating and not destructive'
 ```
+
+The target, exact flashed mock profile, BLE capability, and any private network
+credentials are read from the Git-ignored `hil-config.env` described in
+[`hardware-testing.md`](hardware-testing.md). Process environment values may
+override individual entries for one run.
 
 Mutating and destructive cases require explicit opt-in environment variables;
 see [`hardware-testing.md`](hardware-testing.md). Reports from a run should be

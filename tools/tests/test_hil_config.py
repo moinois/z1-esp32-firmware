@@ -1,0 +1,112 @@
+"""Tests safe loading of the local hardware-test configuration."""
+
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from tests.hardware.hil_config import (
+    CONFIGURABLE_KEYS,
+    load_hil_environment,
+    parse_hil_config,
+)
+
+
+class HilConfigTests(unittest.TestCase):
+    """Verifies parsing, overrides, and persistent safety boundaries."""
+
+    def _write(self, content: str) -> Path:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name) / "hil-config.env"
+        path.write_text(content, encoding="utf-8")
+        return path
+
+    def test_loads_supported_values_without_shell_expansion(self) -> None:
+        path = self._write(
+            "Z1_HIL_HOST=z1-test.local\n"
+            'Z1_HIL_WIFI_SSID="test network"\n'
+            'Z1_HIL_WIFI_PASSWORD="$(not-executed)"\n'
+        )
+        environment: dict[str, str] = {}
+
+        result = load_hil_environment(path, environment=environment)
+
+        self.assertTrue(result.found)
+        self.assertEqual(environment["Z1_HIL_HOST"], "z1-test.local")
+        self.assertEqual(environment["Z1_HIL_WIFI_SSID"], "test network")
+        self.assertEqual(environment["Z1_HIL_WIFI_PASSWORD"], "$(not-executed)")
+
+    def test_process_environment_overrides_file(self) -> None:
+        path = self._write("Z1_HIL_TRANSPORT=tcp\nZ1_HIL_SD=1\n")
+        environment = {"Z1_HIL_TRANSPORT": "usb"}
+
+        result = load_hil_environment(path, environment=environment)
+
+        self.assertEqual(environment["Z1_HIL_TRANSPORT"], "usb")
+        self.assertEqual(environment["Z1_HIL_SD"], "1")
+        self.assertEqual(result.loaded_keys, ("Z1_HIL_SD",))
+        self.assertEqual(result.overridden_keys, ("Z1_HIL_TRANSPORT",))
+
+    def test_missing_default_is_not_an_error(self) -> None:
+        path = Path("/definitely/missing/z1-hil-config.env")
+        with patch("tests.hardware.hil_config.DEFAULT_HIL_CONFIG", path):
+            result = load_hil_environment(environment={})
+        self.assertFalse(result.found)
+        self.assertEqual(result.loaded_keys, ())
+
+    def test_missing_explicit_file_is_an_error(self) -> None:
+        environment = {"Z1_HIL_CONFIG": "/definitely/missing/z1-hil-config.env"}
+        with self.assertRaisesRegex(FileNotFoundError, "does not exist"):
+            load_hil_environment(environment=environment)
+
+    def test_rejects_persisted_safety_permission(self) -> None:
+        path = self._write("Z1_ALLOW_DESTRUCTIVE=1\n")
+        with self.assertRaisesRegex(ValueError, "per-run safety permission"):
+            parse_hil_config(path)
+
+    def test_rejects_unknown_and_duplicate_settings(self) -> None:
+        unknown = self._write("Z1_HIL_UNKNOWN=1\n")
+        with self.assertRaisesRegex(ValueError, "unsupported HIL setting"):
+            parse_hil_config(unknown)
+
+        duplicate = self._write("Z1_HIL_SD=1\nZ1_HIL_SD=0\n")
+        with self.assertRaisesRegex(ValueError, "duplicate HIL setting"):
+            parse_hil_config(duplicate)
+
+    def test_every_hardware_environment_read_is_supported_and_templated(self) -> None:
+        repository = Path(__file__).resolve().parents[2]
+        discovered: set[str] = set()
+        for path in (repository / "tests" / "hardware").glob("*.py"):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.Call) or not node.args:
+                    continue
+                if not isinstance(node.func, ast.Attribute):
+                    continue
+                if not (
+                    isinstance(node.func.value, ast.Name)
+                    and node.func.value.id == "os"
+                    and node.func.attr == "getenv"
+                ):
+                    continue
+                key = node.args[0]
+                if isinstance(key, ast.Constant) and str(key.value).startswith(
+                    "Z1_HIL_"
+                ):
+                    discovered.add(str(key.value))
+
+        self.assertEqual(discovered - CONFIGURABLE_KEYS, set())
+        template = (repository / "hil-config.example.env").read_text(
+            encoding="utf-8"
+        )
+        self.assertEqual(
+            {key for key in CONFIGURABLE_KEYS if key not in template}, set()
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -12,6 +12,7 @@ from typing import Any, Dict, Iterator, List
 
 import pytest
 
+from tests.hardware.hil_config import load_hil_environment
 from tests.hardware.hil_protocol import (
     ProtocolClient,
     TcpProtocolClient,
@@ -23,6 +24,7 @@ from tests.hardware.hil_websocket import open_video_socket
 
 
 _native_usb_seen = False
+_hil_config = load_hil_environment()
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -40,6 +42,17 @@ def pytest_configure(config: pytest.Config) -> None:
     """Initializes per-session storage for hardware requirement outcomes."""
 
     config._z1_hil_results = []  # type: ignore[attr-defined]
+
+
+def pytest_report_header() -> str:
+    """Reports the local configuration source without exposing its values."""
+
+    if not _hil_config.found:
+        return f"HIL configuration: {_hil_config.path} (not found)"
+    details = f"{len(_hil_config.loaded_keys)} setting(s) loaded"
+    if _hil_config.overridden_keys:
+        details += f", {len(_hil_config.overridden_keys)} process override(s)"
+    return f"HIL configuration: {_hil_config.path} ({details})"
 
 
 def pytest_collection_modifyitems(items: List[pytest.Item]) -> None:

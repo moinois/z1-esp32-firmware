@@ -9,6 +9,7 @@ managed_components/
 __pycache__/
 .pytest_cache/
 .hil-reports/
+hil-config.env
 backups/
 binaries/
 webui-alt/*

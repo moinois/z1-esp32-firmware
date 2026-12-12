@@ -28,6 +28,27 @@ The implementation status and exact remaining gaps are summarized in
 [requirements.md](requirements.md). Tests grouped by specification section are
 listed in [test-traceability.md](test-traceability.md).
 
+## Local configuration
+
+Copy the tracked template once and keep the resulting local file private:
+
+```sh
+cp hil-config.example.env hil-config.env
+```
+
+Pytest automatically loads `hil-config.env` from the repository root before it
+collects hardware tests. This is the single place for the target address,
+transport selection, declared physical fixtures, compiled mock profile,
+credentials, and test assets. The file is ignored by Git because it may contain
+network credentials or host-specific paths. An explicitly exported environment
+variable overrides the matching file entry for one run. Set `Z1_HIL_CONFIG` to
+use a different file.
+
+The loader accepts only the documented `Z1_HIL_*` keys and never executes file
+content. It rejects `Z1_ALLOW_MUTATION`, `Z1_ALLOW_DESTRUCTIVE`, and
+`Z1_RUN_LARGE_FILE_UPLOAD`: these safety permissions must remain explicit on
+the individual command that has been reviewed and authorized.
+
 ## Fixture profiles
 
 ### Physical Makera Z1
@@ -35,10 +56,18 @@ listed in [test-traceability.md](test-traceability.md).
 The available Z1 exposes native USB, Wi-Fi, BLE, SD, controller UART, and an
 OV3660 camera. It has no non-invasive diagnostic COM connection and currently
 has no active CAN peer. Use the physical declarations only when those devices
-are actually installed:
+are actually installed. For example, set these entries in `hil-config.env`:
+
+```dotenv
+Z1_HIL_SD=1
+Z1_HIL_CAMERA=1
+Z1_HIL_CONTROLLER=1
+Z1_HIL_BLE=1
+```
+
+Then run:
 
 ```sh
-Z1_HIL_SD=1 Z1_HIL_CAMERA=1 Z1_HIL_CONTROLLER=1 Z1_HIL_BLE=1 \
 python3 -m pytest tests/hardware -m "hardware and not mutating and not destructive"
 ```
 
@@ -51,8 +80,12 @@ Tests that verify framed commands, file transfer, controller integration,
 configuration, or persistence request the transport-neutral `protocol_client`.
 Select TCP explicitly without probing native USB:
 
+```dotenv
+Z1_HIL_HOST=z1-test.local
+Z1_HIL_TRANSPORT=tcp
+```
+
 ```sh
-Z1_HIL_HOST=cnc.away Z1_HIL_TRANSPORT=tcp \
 python3 -m pytest tests/hardware -m "hardware and not usb"
 ```
 
@@ -66,12 +99,19 @@ framing, reset/re-enumeration, fault survival, or simultaneous USB/TCP use.
 
 Mocks can independently replace SD, camera, controller, NVS, and selected
 network fault boundaries. Live USB, Wi-Fi, and BLE may remain enabled while the
-other adapters are mocked. Declare exactly the flashed profile so reports
-cannot confuse simulator evidence with physical evidence:
+other adapters are mocked. Declare exactly the flashed profile in
+`hil-config.env` so reports cannot confuse simulator evidence with physical
+evidence:
+
+```dotenv
+Z1_HIL_MOCK_SD=1
+Z1_HIL_MOCK_CAMERA=1
+Z1_HIL_MOCK_CONTROLLER=1
+Z1_HIL_BLE=1
+```
 
 ```sh
-Z1_HIL_MOCK_SD=1 Z1_HIL_MOCK_CAMERA=1 Z1_HIL_MOCK_CONTROLLER=1 \
-Z1_HIL_BLE=1 python3 -m pytest tests/hardware \
+python3 -m pytest tests/hardware \
   -m "hardware and not mutating and not destructive"
 ```
 
@@ -124,13 +164,12 @@ python3 -m pytest tests/hardware/test_usb.py -q
 # Recoverable mutations
 Z1_ALLOW_MUTATION=1 python3 -m pytest tests/hardware -m mutating
 
-# On-demand upload of at least 100 MiB to a physical SD card
-Z1_HIL_SD=1 Z1_ALLOW_MUTATION=1 Z1_RUN_LARGE_FILE_UPLOAD=1 \
+# On-demand upload of at least 100 MiB to a configured physical SD card
+Z1_ALLOW_MUTATION=1 Z1_RUN_LARGE_FILE_UPLOAD=1 \
 python3 -m pytest tests/hardware/test_large_file_upload.py -v
 
-# Explicitly destructive OTA checks
+# Explicitly destructive OTA checks using configured image paths
 Z1_ALLOW_DESTRUCTIVE=1 \
-Z1_HIL_OTA_IMAGE=build/mainboard_firmware.bin \
 python3 -m pytest tests/hardware/test_ota.py
 ```
 
@@ -149,10 +188,15 @@ Report vocabulary:
 Only a reviewed `PASS` may update physical evidence in
 [requirements.md](requirements.md).
 
-## Environment variables
+## Configuration keys
+
+All `Z1_HIL_*` entries below may be kept in `hil-config.env` or supplied as
+process environment overrides. The safety permissions in the final three rows
+are process-only and are rejected if placed in the file.
 
 | Variable | Meaning |
 |---|---|
+| `Z1_HIL_CONFIG` | Optional path to an alternative configuration file; process environment only |
 | `Z1_HIL_HOST` | Optional target hostname or address; otherwise UDP discovery is used |
 | `Z1_HIL_TRANSPORT` | `auto` (default), `tcp`, or `usb` for transport-neutral framed-protocol tests |
 | `Z1_HIL_COMMUNITY_VERSION` | Optional `1` or `0` override when the installed build differs from `VERSION_COMMUNITY` |
