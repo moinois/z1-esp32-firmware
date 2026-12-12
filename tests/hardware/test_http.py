@@ -4,13 +4,11 @@ from __future__ import annotations
 
 import http.client
 import json
-import os
-from pathlib import Path
 import socket
 
 import pytest
 
-from tools.firmware_version import load_firmware_version
+from tests.hardware.hil_config import expected_firmware_version_text
 
 
 def _request(host: str, method: str, path: str, body: bytes | None = None,
@@ -55,15 +53,7 @@ def test_http_firmware_identity(tcp_host: str) -> None:
     status, content_type, body = _request(tcp_host, "GET", "/api/firmware/info")
     assert status == 200
     assert content_type == "application/json"
-    configured = load_firmware_version(
-        Path(__file__).resolve().parents[2] / "firmware-version.conf"
-    )
-    profile = os.getenv("Z1_HIL_COMMUNITY_VERSION")
-    if profile not in {None, "0", "1"}:
-        pytest.fail("Z1_HIL_COMMUNITY_VERSION must be 0 or 1")
-    expected_version = configured.reported_text(
-        community=configured.community if profile is None else profile == "1"
-    ).encode("ascii")
+    expected_version = expected_firmware_version_text().encode("ascii")
     assert body == (
         b'{"version":"' + expected_version + b'","build_date":"2026.08.05",'
         b'"idf_ver":"v5.4.1"}'

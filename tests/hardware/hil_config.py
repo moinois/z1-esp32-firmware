@@ -9,8 +9,11 @@ import re
 import shlex
 from typing import MutableMapping
 
+from tools.firmware_version import load_firmware_version
 
-DEFAULT_HIL_CONFIG = Path(__file__).resolve().parents[2] / "hil-config.env"
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_HIL_CONFIG = REPOSITORY_ROOT / "hil-config.env"
 
 CONFIGURABLE_KEYS = frozenset(
     {
@@ -61,6 +64,21 @@ class HilConfigResult:
     found: bool
     loaded_keys: tuple[str, ...]
     overridden_keys: tuple[str, ...]
+
+
+def expected_firmware_version_text(
+    environment: MutableMapping[str, str] | None = None,
+) -> str:
+    """Returns the exact installed-profile identity expected by HIL."""
+
+    target_environment = os.environ if environment is None else environment
+    configured = load_firmware_version(REPOSITORY_ROOT / "firmware-version.conf")
+    profile = target_environment.get("Z1_HIL_COMMUNITY_VERSION")
+    if profile not in {None, "0", "1"}:
+        raise ValueError("Z1_HIL_COMMUNITY_VERSION must be 0 or 1")
+    return configured.reported_text(
+        community=configured.community if profile is None else profile == "1"
+    )
 
 
 def _parse_value(raw: str, *, path: Path, line_number: int) -> str:

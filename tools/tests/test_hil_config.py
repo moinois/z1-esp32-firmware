@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from tests.hardware.hil_config import (
     CONFIGURABLE_KEYS,
+    expected_firmware_version_text,
     load_hil_environment,
     parse_hil_config,
 )
@@ -50,6 +51,18 @@ class HilConfigTests(unittest.TestCase):
         self.assertEqual(environment["Z1_HIL_SD"], "1")
         self.assertEqual(result.loaded_keys, ("Z1_HIL_SD",))
         self.assertEqual(result.overridden_keys, ("Z1_HIL_TRANSPORT",))
+
+    def test_expected_firmware_version_uses_selected_profile(self) -> None:
+        self.assertEqual(
+            expected_firmware_version_text({"Z1_HIL_COMMUNITY_VERSION": "1"}),
+            "0.1.13c",
+        )
+        self.assertEqual(
+            expected_firmware_version_text({"Z1_HIL_COMMUNITY_VERSION": "0"}),
+            "0.1.13",
+        )
+        with self.assertRaisesRegex(ValueError, "must be 0 or 1"):
+            expected_firmware_version_text({"Z1_HIL_COMMUNITY_VERSION": "yes"})
 
     def test_missing_default_is_not_an_error(self) -> None:
         path = Path("/definitely/missing/z1-hil-config.env")

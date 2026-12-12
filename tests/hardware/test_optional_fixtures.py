@@ -9,6 +9,7 @@ import time
 
 import pytest
 
+from tests.hardware.hil_config import expected_firmware_version_text
 from tests.hardware.hil_file_transfer import (
     FILE_CANCEL,
     FILE_COMMAND,
@@ -57,7 +58,8 @@ def test_mock_controller_populates_runtime_snapshots(protocol_client) -> None:
     assert b"RSSI:" in diagnostic
 
     version = wait_for_payload(GENERAL_COMMAND, b"version", 0x83)
-    assert version == b"version = mock-controller-1.0.1.13\n"
+    expected = f"version = mock-controller-1.{expected_firmware_version_text()}\n"
+    assert version == expected.encode("ascii")
 
 
 @pytest.mark.hardware
