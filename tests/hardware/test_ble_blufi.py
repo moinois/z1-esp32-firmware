@@ -15,8 +15,7 @@ import pytest
 
 from tests.hardware.hil_ota import (
     multipart_upload,
-    open_usb_before_restart,
-    wait_for_usb_service_restart,
+    wait_for_protocol_service_restart,
 )
 from tests.hardware.hil_file_transfer import download_file, upload_file
 from tests.hardware.hil_protocol import GENERAL_COMMAND
@@ -537,9 +536,8 @@ def test_blufi_unknown_control_subtype_has_no_response_and_session_recovers() ->
 @pytest.mark.mutating
 @pytest.mark.ble
 @pytest.mark.sd
-@pytest.mark.usb
 @pytest.mark.requirement("DIAG-025")
-def test_blufi_custom_data_is_mirrored_to_physical_sd_log(usb_client) -> None:
+def test_blufi_custom_data_is_mirrored_to_physical_sd_log(protocol_client) -> None:
     """Sends one custom-data frame and verifies exact SD-backed diagnostics."""
 
     _require_ble_fixture()
@@ -557,15 +555,15 @@ def test_blufi_custom_data_is_mirrored_to_physical_sd_log(usb_client) -> None:
             await asyncio.sleep(0.2)
 
     try:
-        upload_file(usb_client, "/sd/serial.log", b"")
+        upload_file(protocol_client, "/sd/serial.log", b"")
         asyncio.run(send_custom_data())
         time.sleep(0.5)
-        log = download_file(usb_client, "/sd/serial.log", verify_md5=False)
+        log = download_file(protocol_client, "/sd/serial.log", verify_md5=False)
         assert b"Recv custom data, len=5" in log
         assert b"01 ab 7f 00 55" in log
     finally:
         try:
-            usb_client.exchange(GENERAL_COMMAND, b"rm /sd/serial.log", 4.0)
+            protocol_client.exchange(GENERAL_COMMAND, b"rm /sd/serial.log", 4.0)
         except Exception:
             pass
 
@@ -799,11 +797,12 @@ def test_blufi_remains_responsive_during_usb_http_and_wifi_diagnostics(
 
 @pytest.mark.hardware
 @pytest.mark.destructive
-@pytest.mark.usb
 @pytest.mark.ble
 @pytest.mark.diagnostics
 @pytest.mark.requirement("BLE-003")
-def test_blufi_recovers_advertising_after_target_reset(tcp_host: str) -> None:
+def test_blufi_recovers_advertising_after_target_reset(
+    tcp_host: str, protocol_client
+) -> None:
     _require_ble_fixture()
     serial_port = os.getenv("Z1_HIL_SERIAL")
     image_name = os.getenv("Z1_HIL_OTA_IMAGE")
@@ -816,8 +815,6 @@ def test_blufi_recovers_advertising_after_target_reset(tcp_host: str) -> None:
     image_path = Path(image_name) if image_name else None
     if image_path is not None and not image_path.is_file():
         pytest.skip(f"OTA image fixture does not exist: {image_path}")
-    previous_usb = open_usb_before_restart() if image_path is not None else None
-
     async def validate() -> None:
         from bleak import BleakClient
 
@@ -850,12 +847,12 @@ def test_blufi_recovers_advertising_after_target_reset(tcp_host: str) -> None:
             disconnected_callback=lambda _client: disconnected.set(),
         )
         await client.connect()
-        usb_restart = (
-            asyncio.create_task(
-                asyncio.to_thread(wait_for_usb_service_restart, previous_usb)
+        protocol_restart = asyncio.create_task(
+            asyncio.to_thread(
+                wait_for_protocol_service_restart,
+                protocol_client,
+                tcp_host,
             )
-            if previous_usb is not None
-            else None
         )
         try:
             await _assert_gatt_healthy(client)
@@ -867,9 +864,8 @@ def test_blufi_recovers_advertising_after_target_reset(tcp_host: str) -> None:
             if client.is_connected:
                 await client.disconnect()
         await asyncio.sleep(6.0)
-        if usb_restart is not None:
-            restored = await usb_restart
-            restored.close()
+        restored = await protocol_restart
+        restored.close()
         assert await asyncio.wait_for(_find_blufi(), timeout=15.0) is not None, (
             "the machine-named BLUFI device did not advertise after target reset"
         )

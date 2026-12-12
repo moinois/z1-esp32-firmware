@@ -1,14 +1,17 @@
-"""Tests USB HIL transport timing and diagnostic error classification."""
+"""Tests HIL transport timing, sessions, and diagnostic classification."""
 
 from __future__ import annotations
 
+import socket
 import unittest
 from unittest.mock import patch
 
 from tests.hardware.hil_protocol import (
     GENERAL_COMMAND,
+    TcpProtocolClient,
     UsbProtocolClient,
     UsbTransferError,
+    select_protocol_transport,
 )
 from tools.wifi_provision_protocol import encode_frame
 
@@ -62,6 +65,34 @@ class _OutputEndpoint:
             raise self.error
 
 
+class _TcpSocket:
+    """Records one deterministic TCP session without opening the network."""
+
+    def __init__(self, reads: list[bytes | Exception]) -> None:
+        self.reads = list(reads)
+        self.sent: list[bytes] = []
+        self.closed = False
+        self.timeout: float | None = None
+
+    def settimeout(self, timeout: float) -> None:
+        self.timeout = timeout
+
+    def sendall(self, payload: bytes) -> None:
+        self.sent.append(payload)
+
+    def recv(self, _size: int) -> bytes:
+        result = self.reads.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    def shutdown(self, _how: int) -> None:
+        pass
+
+    def close(self) -> None:
+        self.closed = True
+
+
 def _client(input_endpoint: _InputEndpoint, output_endpoint: _OutputEndpoint) -> UsbProtocolClient:
     """Constructs a client around deterministic endpoints without real USB."""
 
@@ -76,6 +107,33 @@ def _client(input_endpoint: _InputEndpoint, output_endpoint: _OutputEndpoint) ->
 
 class HilProtocolTests(unittest.TestCase):
     """Verifies bounded response completion and actionable USB failures."""
+
+    def test_transport_selection_prefers_explicit_tcp_then_available_usb(self) -> None:
+        cases = [
+            ("auto", True, True, "tcp"),
+            ("auto", False, True, "usb"),
+            ("auto", False, False, "tcp"),
+            ("tcp", False, True, "tcp"),
+            ("usb", True, False, "usb"),
+        ]
+        for requested, explicit_tcp, usb_available, expected in cases:
+            with self.subTest(requested=requested, explicit_tcp=explicit_tcp):
+                self.assertEqual(
+                    select_protocol_transport(
+                        requested,
+                        explicit_tcp_host=explicit_tcp,
+                        native_usb_available=usb_available,
+                    ),
+                    expected,
+                )
+
+    def test_transport_selection_rejects_unknown_value(self) -> None:
+        with self.assertRaisesRegex(ValueError, "auto, tcp, or usb"):
+            select_protocol_transport(
+                "serial",
+                explicit_tcp_host=False,
+                native_usb_available=False,
+            )
 
     @patch("tests.hardware.hil_protocol._load_usb", return_value=_FakeUsb)
     def test_receive_uses_short_quiescence_timeout_after_first_frame(self, _load) -> None:
@@ -147,6 +205,71 @@ class HilProtocolTests(unittest.TestCase):
         self.assertEqual(captured.exception.operation, "bulk write")
         self.assertTrue(captured.exception.stale_handle_candidate)
         self.assertIn("fresh USB handle", str(captured.exception))
+
+    @patch("tests.hardware.hil_protocol.socket.create_connection")
+    def test_tcp_exchange_uses_and_closes_one_fresh_connection(self, create) -> None:
+        connection = _TcpSocket(
+            [encode_frame(GENERAL_COMMAND, b"ok"), socket.timeout("quiet")]
+        )
+        create.return_value = connection
+
+        frames = TcpProtocolClient("z1.test").exchange(
+            GENERAL_COMMAND, b"version", 1.0
+        )
+
+        self.assertEqual([frame.payload for frame in frames], [b"ok"])
+        self.assertEqual(connection.sent, [encode_frame(GENERAL_COMMAND, b"version")])
+        self.assertTrue(connection.closed)
+
+    @patch("tests.hardware.hil_protocol.socket.create_connection")
+    def test_tcp_split_operations_share_one_persistent_session(self, create) -> None:
+        geometry_type = 0xA5
+        complete_type = 0xA7
+        connection = _TcpSocket(
+            [
+                encode_frame(geometry_type, b"geometry"),
+                encode_frame(complete_type, b"complete"),
+            ]
+        )
+        create.return_value = connection
+        client = TcpProtocolClient("z1.test")
+
+        client.send(GENERAL_COMMAND, b"upload")
+        geometry = client.exchange_until(
+            geometry_type,
+            b"request",
+            frozenset({geometry_type}),
+            1.0,
+        )
+        client.send_encoded(encode_frame(complete_type, b"data"))
+        complete = client.receive(1.0, terminal_types=frozenset({complete_type}))
+        client.close()
+
+        self.assertEqual([frame.payload for frame in geometry], [b"geometry"])
+        self.assertEqual([frame.payload for frame in complete], [b"complete"])
+        self.assertEqual(create.call_count, 1)
+        self.assertEqual(
+            connection.sent,
+            [
+                encode_frame(GENERAL_COMMAND, b"upload"),
+                encode_frame(geometry_type, b"request"),
+                encode_frame(complete_type, b"data"),
+            ],
+        )
+        self.assertTrue(connection.closed)
+
+    @patch("tests.hardware.hil_protocol.socket.create_connection")
+    def test_tcp_reset_discards_the_persistent_session(self, create) -> None:
+        connection = _TcpSocket([ConnectionResetError("peer reset")])
+        create.return_value = connection
+        client = TcpProtocolClient("z1.test")
+        client.send(GENERAL_COMMAND, b"request")
+
+        with self.assertRaises(ConnectionResetError):
+            client.receive(1.0)
+
+        self.assertIsNone(client._connection)
+        self.assertTrue(connection.closed)
 
 
 if __name__ == "__main__":

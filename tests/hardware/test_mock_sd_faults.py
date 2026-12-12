@@ -37,13 +37,12 @@ def _control(client, action: str) -> bytes:
 @pytest.mark.hardware
 @pytest.mark.mutating
 @pytest.mark.sd
-@pytest.mark.usb
 @pytest.mark.tcp
 @pytest.mark.requirement("SD-001")
 @pytest.mark.requirement("FILE-010")
 @pytest.mark.requirement("FILE-015")
 def test_mock_sd_unmount_reports_absence_and_remount_recovers(
-    usb_client, tcp_host: str, sd_fixture
+    protocol_client, tcp_host: str, sd_fixture
 ) -> None:
     """Unmounts the VFS, rejects access, and recreates a fresh usable volume."""
 
@@ -52,7 +51,7 @@ def test_mock_sd_unmount_reports_absence_and_remount_recovers(
     assert os.environ["Z1_ALLOW_MUTATION"] == "1"
     tcp = TcpProtocolClient(tcp_host)
     try:
-        assert _control(usb_client, "unmount") == b"mock-sd unmounted\n"
+        assert _control(protocol_client, "unmount") == b"mock-sd unmounted\n"
         assert _control(tcp, "status") == b"mock-sd unmounted\n"
         # DirectoryListing retains the specified completion frame on open
         # failure; the target adapter now rejects before falling through to a
@@ -60,17 +59,17 @@ def test_mock_sd_unmount_reports_absence_and_remount_recovers(
         listed = _payload(tcp.exchange(GENERAL_COMMAND, b"ls /sd", 5.0))
         assert listed == b"Load directory finished.\r\n"
         with pytest.raises(FileTransferError, match="failed to open file"):
-            upload_file(usb_client, "/sd/ABSENT.BIN", b"must-not-write")
+            upload_file(protocol_client, "/sd/ABSENT.BIN", b"must-not-write")
 
         assert _control(tcp, "mount") == b"mock-sd mounted\n"
-        upload_file(usb_client, "/sd/RECOVER.BIN", b"mounted-again")
-        assert download_file(usb_client, "/sd/RECOVER.BIN") == b"mounted-again"
+        upload_file(protocol_client, "/sd/RECOVER.BIN", b"mounted-again")
+        assert download_file(protocol_client, "/sd/RECOVER.BIN") == b"mounted-again"
     finally:
-        _control(usb_client, "clear")
-        if _control(usb_client, "status") == b"mock-sd unmounted\n":
-            _control(usb_client, "mount")
+        _control(protocol_client, "clear")
+        if _control(protocol_client, "status") == b"mock-sd unmounted\n":
+            _control(protocol_client, "mount")
         try:
-            usb_client.exchange(GENERAL_COMMAND, b"rm /sd/RECOVER.BIN", 4.0)
+            protocol_client.exchange(GENERAL_COMMAND, b"rm /sd/RECOVER.BIN", 4.0)
         except Exception:
             pass
 
@@ -78,12 +77,11 @@ def test_mock_sd_unmount_reports_absence_and_remount_recovers(
 @pytest.mark.hardware
 @pytest.mark.mutating
 @pytest.mark.sd
-@pytest.mark.usb
 @pytest.mark.requirement("SD-002")
 @pytest.mark.requirement("HFTU-008")
 @pytest.mark.requirement("HFTD-005")
 def test_mock_sd_latched_read_write_and_sync_faults_recover(
-    usb_client, sd_fixture
+    protocol_client, sd_fixture
 ) -> None:
     """Forces each disk callback to fail until cleared, then proves reuse."""
 
@@ -92,49 +90,49 @@ def test_mock_sd_latched_read_write_and_sync_faults_recover(
     assert os.environ["Z1_ALLOW_MUTATION"] == "1"
     content = bytes((index * 17 + 5) & 0xFF for index in range(16 * 1024))
     try:
-        upload_file(usb_client, "/sd/READ.BIN", content)
-        assert _control(usb_client, "fail-read") == b"mock-sd fail-read armed\n"
+        upload_file(protocol_client, "/sd/READ.BIN", content)
+        assert _control(protocol_client, "fail-read") == b"mock-sd fail-read armed\n"
         with pytest.raises(FileTransferError):
-            download_file(usb_client, "/sd/READ.BIN")
-        assert _control(usb_client, "clear") == b"mock-sd faults cleared\n"
-        assert download_file(usb_client, "/sd/READ.BIN") == content
+            download_file(protocol_client, "/sd/READ.BIN")
+        assert _control(protocol_client, "clear") == b"mock-sd faults cleared\n"
+        assert download_file(protocol_client, "/sd/READ.BIN") == content
 
-        assert _control(usb_client, "fail-write") == b"mock-sd fail-write armed\n"
+        assert _control(protocol_client, "fail-write") == b"mock-sd fail-write armed\n"
         with pytest.raises(FileTransferError):
-            upload_file(usb_client, "/sd/WRITE.BIN", b"write-must-fail")
+            upload_file(protocol_client, "/sd/WRITE.BIN", b"write-must-fail")
         try:
-            usb_client.exchange(FILE_CANCEL, b"", 2.0)
+            protocol_client.exchange(FILE_CANCEL, b"", 2.0)
         except Exception:
             pass
-        _control(usb_client, "clear")
+        _control(protocol_client, "clear")
         # Reformat after a deliberately failed FAT metadata update, then prove
         # that ownership, callbacks, and the VFS all recover together.
-        _control(usb_client, "unmount")
-        assert _control(usb_client, "mount") == b"mock-sd mounted\n"
-        upload_file(usb_client, "/sd/WRITE.BIN", b"write-recovered")
-        assert download_file(usb_client, "/sd/WRITE.BIN") == b"write-recovered"
+        _control(protocol_client, "unmount")
+        assert _control(protocol_client, "mount") == b"mock-sd mounted\n"
+        upload_file(protocol_client, "/sd/WRITE.BIN", b"write-recovered")
+        assert download_file(protocol_client, "/sd/WRITE.BIN") == b"write-recovered"
 
-        assert _control(usb_client, "fail-sync") == b"mock-sd fail-sync armed\n"
+        assert _control(protocol_client, "fail-sync") == b"mock-sd fail-sync armed\n"
         failed = _payload(
-            usb_client.exchange(GENERAL_COMMAND, b"mkdir /sd/SYNCFAIL", 5.0)
+            protocol_client.exchange(GENERAL_COMMAND, b"mkdir /sd/SYNCFAIL", 5.0)
         ).lower()
         assert b"created directory" not in failed
-        _control(usb_client, "clear")
+        _control(protocol_client, "clear")
         recovered = _payload(
-            usb_client.exchange(GENERAL_COMMAND, b"mkdir /sd/SYNCOK", 5.0)
+            protocol_client.exchange(GENERAL_COMMAND, b"mkdir /sd/SYNCOK", 5.0)
         ).lower()
         assert b"created directory" in recovered
     finally:
         try:
-            usb_client.exchange(FILE_CANCEL, b"", 2.0)
+            protocol_client.exchange(FILE_CANCEL, b"", 2.0)
         except Exception:
             pass
-        _control(usb_client, "clear")
-        if _control(usb_client, "status") == b"mock-sd unmounted\n":
-            _control(usb_client, "mount")
+        _control(protocol_client, "clear")
+        if _control(protocol_client, "status") == b"mock-sd unmounted\n":
+            _control(protocol_client, "mount")
         for path in ("/sd/READ.BIN", "/sd/WRITE.BIN", "/sd/SYNCFAIL", "/sd/SYNCOK"):
             try:
-                usb_client.exchange(
+                protocol_client.exchange(
                     GENERAL_COMMAND, f"rm -R {path}".encode("ascii"), 4.0
                 )
             except Exception:

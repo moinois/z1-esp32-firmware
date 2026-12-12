@@ -82,24 +82,23 @@ def test_large_static_asset_completes_without_transport_stall(tcp_host: str) -> 
 
 @pytest.mark.hardware
 @pytest.mark.mutating
-@pytest.mark.usb
 @pytest.mark.http
 @pytest.mark.sd
 @pytest.mark.requirement("CFG-010")
 @pytest.mark.requirement("CFG-030")
 def test_configuration_api_reads_validates_and_persists(
-    tcp_host: str, usb_client, sd_fixture
+    tcp_host: str, protocol_client, sd_fixture
 ) -> None:
     """Updates one fixture setting and restores the prior configuration bytes."""
 
     assert os.environ["Z1_ALLOW_MUTATION"] == "1"
     fixture = b"# HIL web configuration\nMAINBOARD_HILVALUE=before\n"
     try:
-        original = download_file(usb_client, "/sd/config.txt")
+        original = download_file(protocol_client, "/sd/config.txt")
     except FileTransferError:
         original = None
     try:
-        upload_file(usb_client, "/sd/config.txt", fixture)
+        upload_file(protocol_client, "/sd/config.txt", fixture)
         status, content_type, body = _request(tcp_host, "GET", "/api/config")
         assert status == 200
         assert content_type == "application/json"
@@ -112,7 +111,7 @@ def test_configuration_api_reads_validates_and_persists(
             tcp_host, "POST", "/api/config", request, "application/json"
         )
         assert (status, content_type, body) == (200, "application/json", b'{"ok":true}')
-        stored = download_file(usb_client, "/sd/config.txt")
+        stored = download_file(protocol_client, "/sd/config.txt")
         assert b"MAINBOARD_HILVALUE=after" in stored
 
         invalid = json.dumps({"key": "HILVALUE", "value": "bad\nline"}).encode()
@@ -123,7 +122,7 @@ def test_configuration_api_reads_validates_and_persists(
         assert body == b"Invalid configuration key or value"
     finally:
         if original is None:
-            usb_client.exchange(GENERAL_COMMAND, b"rm /sd/config.txt", 4.0)
+            protocol_client.exchange(GENERAL_COMMAND, b"rm /sd/config.txt", 4.0)
         else:
-            upload_file(usb_client, "/sd/config.txt", original)
-            assert download_file(usb_client, "/sd/config.txt") == original
+            upload_file(protocol_client, "/sd/config.txt", original)
+            assert download_file(protocol_client, "/sd/config.txt") == original

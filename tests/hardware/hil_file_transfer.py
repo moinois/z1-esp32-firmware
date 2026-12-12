@@ -227,12 +227,13 @@ def download_file(
     """Downloads every announced block and verifies its advertised MD5."""
 
     command = f"download {path}".encode("utf-8")
-    responses = _exchange_until(
-        client,
-        FILE_COMMAND,
-        command,
-        frozenset({FILE_MD5}),
+    # Keep download admission on the same logical connection as every later
+    # phase. USB already has that property; on TCP, ``send`` opens the
+    # persistent session that the subsequent exchanges continue to use.
+    client.send(FILE_COMMAND, command)
+    responses = client.receive(
         timeout_seconds,
+        terminal_types=frozenset({FILE_MD5, FILE_CANCEL, FILE_RETRY}),
     )
     for _ in range(4):
         if any(

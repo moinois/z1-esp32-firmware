@@ -10,6 +10,8 @@ import pytest
 
 from tests.hardware.hil_protocol import (
     GENERAL_COMMAND,
+    ProtocolClient,
+    TcpProtocolClient,
     UsbProtocolClient,
     find_native_usb_device,
 )
@@ -125,6 +127,38 @@ def wait_for_tcp_service_restart(
         time.sleep(poll_interval_seconds)
     state = "recover" if observed_outage else "stop before reboot"
     pytest.fail(f"target TCP service did not {state} on port {port}")
+
+
+def wait_for_protocol_service_restart(
+    previous: ProtocolClient,
+    host: str,
+    *,
+    timeout_seconds: float = 45.0,
+) -> ProtocolClient:
+    """Returns a responsive client after reboot on the selected transport."""
+
+    if isinstance(previous, UsbProtocolClient):
+        return wait_for_usb_service_restart(
+            previous, timeout_seconds=timeout_seconds
+        )
+
+    previous.close()
+    started = time.monotonic()
+    wait_for_tcp_service_restart(
+        host, 2222, timeout_seconds=timeout_seconds
+    )
+    deadline = started + timeout_seconds
+    last_error: Exception | None = None
+    while time.monotonic() < deadline:
+        current = TcpProtocolClient(host)
+        try:
+            if current.exchange(GENERAL_COMMAND, b"sn-get", 1.0):
+                return current
+        except (OSError, RuntimeError) as error:
+            last_error = error
+        current.close()
+        time.sleep(0.1)
+    pytest.fail(f"TCP protocol did not answer after target reboot: {last_error}")
 
 
 def open_usb_before_restart() -> UsbProtocolClient:

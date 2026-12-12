@@ -11,31 +11,31 @@ import pytest
 
 from tests.hardware.hil_ota import (
     multipart_upload,
-    open_usb_before_restart,
-    wait_for_usb_service_restart,
+    wait_for_protocol_service_restart,
 )
+from tests.hardware.hil_protocol import ProtocolClient
 
 
 @pytest.mark.hardware
 @pytest.mark.destructive
-@pytest.mark.usb
 @pytest.mark.http
 @pytest.mark.requirement("WEBUP-020")
 @pytest.mark.requirement("WEBUP-022")
-def test_web_volume_image_can_be_installed(tcp_host: str) -> None:
+def test_web_volume_image_can_be_installed(
+    tcp_host: str, protocol_client: ProtocolClient
+) -> None:
     image_name = os.getenv("Z1_HIL_SPIFFS_IMAGE")
     if not image_name:
         pytest.skip("set Z1_HIL_SPIFFS_IMAGE to a valid SPIFFS image")
     image_path = Path(image_name)
     if not image_path.is_file():
         pytest.skip(f"SPIFFS image fixture does not exist: {image_path}")
-    previous_usb = open_usb_before_restart()
     status, body = multipart_upload(
         tcp_host, "/updateffs", image_path.read_bytes(), image_path.name
     )
     assert status == 200
     assert body == b"UI upgrade finished. The system will reboot in 2 seconds..."
-    wait_for_usb_service_restart(previous_usb).close()
+    wait_for_protocol_service_restart(protocol_client, tcp_host).close()
 
 
 @pytest.mark.hardware

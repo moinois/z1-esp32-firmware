@@ -1,4 +1,4 @@
-"""USB HIL for saved SoftAP commands and live Wi-Fi parameter queries."""
+"""Transport-neutral HIL for saved SoftAP commands and live Wi-Fi queries."""
 
 from __future__ import annotations
 
@@ -9,14 +9,17 @@ import time
 
 import pytest
 
-from tests.hardware.hil_protocol import UsbProtocolClient
-from tests.hardware.hil_ota import multipart_upload, wait_for_usb_service_restart
+from tests.hardware.hil_protocol import ProtocolClient
+from tests.hardware.hil_ota import (
+    multipart_upload,
+    wait_for_protocol_service_restart,
+)
 
 GENERAL_COMMAND = 0xA2
 CONSOLE_MESSAGE = 0x90
 
 
-def _console(client: UsbProtocolClient, command: bytes) -> str:
+def _console(client: ProtocolClient, command: bytes) -> str:
     """Returns the single exact console payload for a local command."""
 
     frames = client.exchange(GENERAL_COMMAND, command, 4.0)
@@ -25,7 +28,7 @@ def _console(client: UsbProtocolClient, command: bytes) -> str:
     return matches[-1].decode("utf-8", errors="strict")
 
 
-def _settings(client: UsbProtocolClient) -> tuple[bool, str, str, int]:
+def _settings(client: ProtocolClient) -> tuple[bool, str, str, int]:
     """Parses the normative `ap get` response without hiding delimiters."""
 
     frames = client.exchange(GENERAL_COMMAND, b"ap get", 4.0)
@@ -47,7 +50,7 @@ def _settings(client: UsbProtocolClient) -> tuple[bool, str, str, int]:
 
 
 def _wait_for_settings(
-    client: UsbProtocolClient,
+    client: ProtocolClient,
     expected: tuple[bool, str, str, int],
     timeout_seconds: float = 10.0,
 ) -> None:
@@ -68,12 +71,13 @@ def _wait_for_settings(
 
 @pytest.mark.hardware
 @pytest.mark.readonly
-@pytest.mark.usb
 @pytest.mark.requirement("APCMD-002")
-def test_softap_get_has_the_exact_normative_shape(usb_client: UsbProtocolClient) -> None:
-    """Checks retained AP state over the native USB command path."""
+def test_softap_get_has_the_exact_normative_shape(
+    protocol_client: ProtocolClient,
+) -> None:
+    """Checks retained AP state over the selected framed command path."""
 
-    enabled, name, password, channel = _settings(usb_client)
+    enabled, name, password, channel = _settings(protocol_client)
     assert isinstance(enabled, bool)
     assert 1 <= len(name.encode("utf-8")) <= 31
     assert password == "null" or 8 <= len(password.encode("utf-8")) <= 63
@@ -82,19 +86,18 @@ def test_softap_get_has_the_exact_normative_shape(usb_client: UsbProtocolClient)
 
 @pytest.mark.hardware
 @pytest.mark.readonly
-@pytest.mark.usb
 @pytest.mark.requirement("APQ-001")
 @pytest.mark.requirement("APQ-002")
 @pytest.mark.requirement("APQ-003")
-def test_all_station_and_softap_query_parameters_reply_over_usb(
-    usb_client: UsbProtocolClient,
+def test_all_station_and_softap_query_parameters_reply_over_transport(
+    protocol_client: ProtocolClient,
 ) -> None:
     """Exercises every live M482/M483 value through production adapters."""
 
     for prefix in ("M482", "M483"):
         for parameter in range(8):
             response = _console(
-                usb_client, f"{prefix}.{parameter}".encode("ascii")
+                protocol_client, f"{prefix}.{parameter}".encode("ascii")
             )
             assert response.startswith(f"{prefix} param[{parameter}]:")
             assert response.endswith("\n")
@@ -102,52 +105,50 @@ def test_all_station_and_softap_query_parameters_reply_over_usb(
 
 @pytest.mark.hardware
 @pytest.mark.mutating
-@pytest.mark.usb
 @pytest.mark.requirement("APCFG-005")
 @pytest.mark.requirement("APCMD-004")
 @pytest.mark.requirement("APCMD-005")
 @pytest.mark.requirement("APCMD-006")
 def test_reversible_softap_mutations_update_get_and_restore(
-    usb_client: UsbProtocolClient,
+    protocol_client: ProtocolClient,
 ) -> None:
     """Mutates only settings whose exact prior value can be restored."""
 
-    enabled, name, password, _ = _settings(usb_client)
+    enabled, name, password, _ = _settings(protocol_client)
     temporary_name = "Z1_HIL_AP"
     temporary_password = "HilPass88"
     try:
-        assert _console(usb_client, b"ap ssid " + temporary_name.encode()) == (
+        assert _console(protocol_client, b"ap ssid " + temporary_name.encode()) == (
             "AP ssid saved, apply on reboot\r\n"
         )
-        assert _settings(usb_client)[1] == temporary_name
+        assert _settings(protocol_client)[1] == temporary_name
 
         assert _console(
-            usb_client, b"ap password " + temporary_password.encode()
+            protocol_client, b"ap password " + temporary_password.encode()
         ) == "AP password saved, apply on reboot\r\n"
-        assert _settings(usb_client)[2] == temporary_password
+        assert _settings(protocol_client)[2] == temporary_password
 
         toggle = b"ap disable" if enabled else b"ap enable"
         expected = "AP disabled\r\n" if enabled else "AP enabled\r\n"
-        assert _console(usb_client, toggle) == expected
-        assert _settings(usb_client)[0] is not enabled
+        assert _console(protocol_client, toggle) == expected
+        assert _settings(protocol_client)[0] is not enabled
     finally:
-        _console(usb_client, b"ap ssid " + name.encode())
+        _console(protocol_client, b"ap ssid " + name.encode())
         if password == "null":
-            _console(usb_client, b"ap password clear")
+            _console(protocol_client, b"ap password clear")
         else:
-            _console(usb_client, b"ap password " + password.encode())
-        _console(usb_client, b"ap enable" if enabled else b"ap disable")
+            _console(protocol_client, b"ap password " + password.encode())
+        _console(protocol_client, b"ap enable" if enabled else b"ap disable")
 
 
 @pytest.mark.hardware
 @pytest.mark.destructive
-@pytest.mark.usb
 @pytest.mark.requirement("APCFG-001")
 @pytest.mark.requirement("APCFG-002")
 @pytest.mark.requirement("APCFG-003")
 @pytest.mark.requirement("APCFG-004")
 def test_saved_softap_settings_are_loaded_across_reboot_and_restored(
-    usb_client: UsbProtocolClient, tcp_host: str
+    protocol_client: ProtocolClient, tcp_host: str
 ) -> None:
     """Reboots through OTA twice and restores every persistent AP setting."""
 
@@ -158,7 +159,7 @@ def test_saved_softap_settings_are_loaded_across_reboot_and_restored(
     if not image.is_file():
         pytest.skip(f"OTA image fixture does not exist: {image}")
 
-    original = _settings(usb_client)
+    original = _settings(protocol_client)
     temporary = (
         not original[0],
         original[1],
@@ -166,7 +167,7 @@ def test_saved_softap_settings_are_loaded_across_reboot_and_restored(
         1 if original[3] != 1 else 2,
     )
 
-    current = usb_client
+    current = protocol_client
     try:
         assert _console(current, f"ap channel {temporary[3]}".encode()).startswith(
             "AP channel saved"
@@ -181,7 +182,9 @@ def test_saved_softap_settings_are_loaded_across_reboot_and_restored(
             maximum_attempts=1,
         )
         assert status == 200
-        current = wait_for_usb_service_restart(current, timeout_seconds=60)
+        current = wait_for_protocol_service_restart(
+            current, tcp_host, timeout_seconds=60
+        )
         _wait_for_settings(current, temporary)
     finally:
         _console(current, f"ap channel {original[3]}".encode())
@@ -196,6 +199,8 @@ def test_saved_softap_settings_are_loaded_across_reboot_and_restored(
             maximum_attempts=1,
         )
         assert status == 200
-        current = wait_for_usb_service_restart(current, timeout_seconds=60)
+        current = wait_for_protocol_service_restart(
+            current, tcp_host, timeout_seconds=60
+        )
         _wait_for_settings(current, original)
         current.close()

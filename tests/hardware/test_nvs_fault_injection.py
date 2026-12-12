@@ -34,13 +34,14 @@ def _first_boot(client) -> bytes:
 
 @pytest.mark.hardware
 @pytest.mark.mutating
-@pytest.mark.usb
 @pytest.mark.controller
 @pytest.mark.requirement("BOOT-001")
 @pytest.mark.requirement("BOOT-002")
 @pytest.mark.requirement("BOOT-003")
 @pytest.mark.requirement("RUN-043")
-def test_nvs_open_and_commit_faults_are_visible_and_recoverable(usb_client) -> None:
+def test_nvs_open_and_commit_faults_are_visible_and_recoverable(
+    protocol_client,
+) -> None:
     """Injects both target NVS boundaries without losing the persisted value."""
 
     if os.getenv("Z1_HIL_MOCK_NVS") != "1":
@@ -52,32 +53,34 @@ def test_nvs_open_and_commit_faults_are_visible_and_recoverable(usb_client) -> N
     try:
         requested_time = int(time.time())
         _payload(
-            usb_client,
+            protocol_client,
             f"mock-time {requested_time}".encode("ascii"),
             timeout=1.0,
         )
         deadline = time.monotonic() + 5.0
-        before = _first_boot(usb_client)
+        before = _first_boot(protocol_client)
         while before == b"null" and time.monotonic() < deadline:
             time.sleep(0.1)
-            before = _first_boot(usb_client)
+            before = _first_boot(protocol_client)
         assert before != b"null"
 
         assert b"fail-open selected" in _payload(
-            usb_client, b"mock-nvs fail-open"
+            protocol_client, b"mock-nvs fail-open"
         )
-        assert b"sn get failed" in _payload(usb_client, b"sn-get").lower()
-        assert b"faults cleared" in _payload(usb_client, b"mock-nvs clear")
-        assert b"sn get failed" not in _payload(usb_client, b"sn-get").lower()
+        assert b"sn get failed" in _payload(protocol_client, b"sn-get").lower()
+        assert b"faults cleared" in _payload(protocol_client, b"mock-nvs clear")
+        assert b"sn get failed" not in _payload(
+            protocol_client, b"sn-get"
+        ).lower()
 
         assert b"fail-commit selected" in _payload(
-            usb_client, b"mock-nvs fail-commit"
+            protocol_client, b"mock-nvs fail-commit"
         )
-        assert b"clearftm failed" in _payload(usb_client, b"clearftm").lower()
-        assert b"faults cleared" in _payload(usb_client, b"mock-nvs clear")
-        assert _first_boot(usb_client) == before
+        assert b"clearftm failed" in _payload(protocol_client, b"clearftm").lower()
+        assert b"faults cleared" in _payload(protocol_client, b"mock-nvs clear")
+        assert _first_boot(protocol_client) == before
     finally:
         try:
-            _payload(usb_client, b"mock-nvs clear")
+            _payload(protocol_client, b"mock-nvs clear")
         except Exception:
             pass

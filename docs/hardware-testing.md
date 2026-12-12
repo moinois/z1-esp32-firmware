@@ -42,9 +42,25 @@ Z1_HIL_SD=1 Z1_HIL_CAMERA=1 Z1_HIL_CONTROLLER=1 Z1_HIL_BLE=1 \
 python3 -m pytest tests/hardware -m "hardware and not mutating and not destructive"
 ```
 
-The target IP is discovered from UDP port 3333. Set `Z1_HIL_HOST` only when
-automatic discovery is unavailable. Native USB is identified by VID:PID
-`303a:4002`.
+The target IP is discovered from UDP port 3333. Set `Z1_HIL_HOST` to a hostname
+or address when automatic discovery is unavailable or when the
+transport-neutral protocol tests must use TCP. Native USB is identified by
+VID:PID `303a:4002`.
+
+Tests that verify framed commands, file transfer, controller integration,
+configuration, or persistence request the transport-neutral `protocol_client`.
+Select TCP explicitly without probing native USB:
+
+```sh
+Z1_HIL_HOST=cnc.away Z1_HIL_TRANSPORT=tcp \
+python3 -m pytest tests/hardware -m "hardware and not usb"
+```
+
+`Z1_HIL_TRANSPORT=auto` is the default. It prefers TCP when `Z1_HIL_HOST` is
+set, otherwise uses an available native USB device and finally falls back to
+TCP discovery. `tcp` and `usb` force the corresponding path. Tests marked
+`usb` bypass this selection because their assertion covers USB identity,
+framing, reset/re-enumeration, fault survival, or simultaneous USB/TCP use.
 
 ### Development board with mocks
 
@@ -137,7 +153,9 @@ Only a reviewed `PASS` may update physical evidence in
 
 | Variable | Meaning |
 |---|---|
-| `Z1_HIL_HOST` | Optional target IPv4 override; otherwise UDP discovery is used |
+| `Z1_HIL_HOST` | Optional target hostname or address; otherwise UDP discovery is used |
+| `Z1_HIL_TRANSPORT` | `auto` (default), `tcp`, or `usb` for transport-neutral framed-protocol tests |
+| `Z1_HIL_COMMUNITY_VERSION` | Optional `1` or `0` override when the installed build differs from `VERSION_COMMUNITY` |
 | `Z1_HIL_SERIAL` | Diagnostic serial device when a real COM fixture exists |
 | `Z1_HIL_SD`, `Z1_HIL_CAMERA`, `Z1_HIL_CONTROLLER`, `Z1_HIL_CAN`, `Z1_HIL_BLE` | Declares installed physical fixtures |
 | `Z1_HIL_MOCK_SD`, `Z1_HIL_MOCK_CAMERA`, `Z1_HIL_MOCK_CONTROLLER`, `Z1_HIL_MOCK_NETWORK`, `Z1_HIL_MOCK_NVS` | Declares mock adapters in the flashed build |

@@ -28,9 +28,8 @@ from tools.wifi_provision_protocol import encode_frame
 
 @pytest.mark.hardware
 @pytest.mark.readonly
-@pytest.mark.usb
 @pytest.mark.controller
-def test_mock_controller_populates_runtime_snapshots(usb_client) -> None:
+def test_mock_controller_populates_runtime_snapshots(protocol_client) -> None:
     """Exercises controller routing without claiming physical UART conformance."""
     if os.getenv("Z1_HIL_MOCK_CONTROLLER") != "1":
         pytest.skip("mock controller not declared with Z1_HIL_MOCK_CONTROLLER=1")
@@ -38,7 +37,7 @@ def test_mock_controller_populates_runtime_snapshots(usb_client) -> None:
     def wait_for_payload(frame_type: int, command: bytes, response_type: int) -> bytes:
         deadline = time.monotonic() + 5.0
         while time.monotonic() < deadline:
-            frames = usb_client.exchange(frame_type, command, timeout_seconds=1.0)
+            frames = protocol_client.exchange(frame_type, command, timeout_seconds=1.0)
             for frame in frames:
                 if frame.frame_type == response_type and frame.payload:
                     return frame.payload
@@ -63,7 +62,6 @@ def test_mock_controller_populates_runtime_snapshots(usb_client) -> None:
 
 @pytest.mark.hardware
 @pytest.mark.mutating
-@pytest.mark.usb
 @pytest.mark.controller
 @pytest.mark.sd
 @pytest.mark.requirement("LPC-010")
@@ -71,7 +69,7 @@ def test_mock_controller_populates_runtime_snapshots(usb_client) -> None:
 @pytest.mark.requirement("LPCCFG-001")
 @pytest.mark.requirement("LPCFAC-001")
 def test_mock_controller_completes_all_transfer_families(
-    usb_client, sd_fixture
+    protocol_client, sd_fixture
 ) -> None:
     """Runs controller-originated firmware, config, and factory handshakes."""
 
@@ -81,7 +79,7 @@ def test_mock_controller_completes_all_transfer_families(
     def wait_for_result(expected: bytes) -> None:
         deadline = time.monotonic() + 8.0
         while time.monotonic() < deadline:
-            frames = usb_client.exchange(GENERAL_COMMAND, b"diagnose", 1.0)
+            frames = protocol_client.exchange(GENERAL_COMMAND, b"diagnose", 1.0)
             payload = b"\n".join(frame.payload for frame in frames)
             if expected in payload:
                 return
@@ -95,7 +93,7 @@ def test_mock_controller_completes_all_transfer_families(
     }
     try:
         for path, content in files.items():
-            upload_file(usb_client, path, content)
+            upload_file(protocol_client, path, content)
 
         for command, result in (
             (b"mock-transfer firmware", b"XFER:FIRMWARE:OK"),
@@ -104,17 +102,17 @@ def test_mock_controller_completes_all_transfer_families(
         ):
             # The test-only command is intentionally forwarded to the selected
             # controller adapter and therefore has no direct host response.
-            usb_client.exchange(GENERAL_COMMAND, command, 1.0)
+            protocol_client.exchange(GENERAL_COMMAND, command, 1.0)
             wait_for_result(result)
 
-        assert download_file(usb_client, "/sd/config.txt") == files["/sd/config.txt"]
+        assert download_file(protocol_client, "/sd/config.txt") == files["/sd/config.txt"]
         for consumed_path in ("/sd/lpc1768.bin", "/sd/factory.ini"):
             with pytest.raises(FileTransferError, match="failed to open file"):
-                download_file(usb_client, consumed_path)
+                download_file(protocol_client, consumed_path)
     finally:
         for path in files:
             try:
-                usb_client.exchange(
+                protocol_client.exchange(
                     GENERAL_COMMAND, f"rm {path}".encode("ascii"), 4.0
                 )
             except Exception:
@@ -123,12 +121,11 @@ def test_mock_controller_completes_all_transfer_families(
 
 @pytest.mark.hardware
 @pytest.mark.mutating
-@pytest.mark.usb
 @pytest.mark.controller
 @pytest.mark.sd
 @pytest.mark.requirement("LPC-013")
 def test_mock_controller_rejects_malformed_geometry_and_recovers(
-    usb_client, sd_fixture
+    protocol_client, sd_fixture
 ) -> None:
     """Injects invalid controller geometry, observes cancel, then retries."""
     if os.getenv("Z1_HIL_MOCK_CONTROLLER") != "1":
@@ -140,7 +137,7 @@ def test_mock_controller_rejects_malformed_geometry_and_recovers(
     def wait_for_result(expected: bytes) -> None:
         deadline = time.monotonic() + 8.0
         while time.monotonic() < deadline:
-            frames = usb_client.exchange(GENERAL_COMMAND, b"diagnose", 1.0)
+            frames = protocol_client.exchange(GENERAL_COMMAND, b"diagnose", 1.0)
             payload = b"\n".join(frame.payload for frame in frames)
             if expected in payload:
                 return
@@ -148,33 +145,32 @@ def test_mock_controller_rejects_malformed_geometry_and_recovers(
         pytest.fail(f"mock controller transfer did not publish {expected!r}")
 
     try:
-        upload_file(usb_client, path, content)
-        usb_client.exchange(
+        upload_file(protocol_client, path, content)
+        protocol_client.exchange(
             GENERAL_COMMAND, b"mock-transfer-error firmware", 1.0
         )
         wait_for_result(b"XFER:FIRMWARE:ERROR")
-        assert download_file(usb_client, path) == content
+        assert download_file(protocol_client, path) == content
 
-        usb_client.exchange(GENERAL_COMMAND, b"mock-transfer firmware", 1.0)
+        protocol_client.exchange(GENERAL_COMMAND, b"mock-transfer firmware", 1.0)
         wait_for_result(b"XFER:FIRMWARE:OK")
         with pytest.raises(FileTransferError, match="failed to open file"):
-            download_file(usb_client, path)
+            download_file(protocol_client, path)
     finally:
         try:
-            usb_client.exchange(GENERAL_COMMAND, b"rm /sd/lpc1768.bin", 4.0)
+            protocol_client.exchange(GENERAL_COMMAND, b"rm /sd/lpc1768.bin", 4.0)
         except Exception:
             pass
 
 
 @pytest.mark.hardware
 @pytest.mark.mutating
-@pytest.mark.usb
 @pytest.mark.controller
 @pytest.mark.sd
 @pytest.mark.requirement("LPCFW-006")
 @pytest.mark.requirement("LPC-013")
 def test_mock_controller_timeout_and_cancel_preserve_staged_firmware(
-    usb_client, sd_fixture
+    protocol_client, sd_fixture
 ) -> None:
     """Injects two transfer faults, verifies cleanup, then retries normally."""
 
@@ -189,7 +185,7 @@ def test_mock_controller_timeout_and_cancel_preserve_staged_firmware(
         while time.monotonic() < deadline:
             payload = b"\n".join(
                 frame.payload
-                for frame in usb_client.exchange(GENERAL_COMMAND, b"diagnose", 1.0)
+                for frame in protocol_client.exchange(GENERAL_COMMAND, b"diagnose", 1.0)
             )
             if expected in payload:
                 return
@@ -197,44 +193,43 @@ def test_mock_controller_timeout_and_cancel_preserve_staged_firmware(
         pytest.fail(f"mock controller did not publish {expected!r}")
 
     try:
-        upload_file(usb_client, path, content)
-        usb_client.exchange(
+        upload_file(protocol_client, path, content)
+        protocol_client.exchange(
             GENERAL_COMMAND, b"mock-transfer-timeout firmware", 1.0
         )
         wait_for_result(b"XFER:FIRMWARE:TIMEOUT-INJECTED")
         # LPCFW-006 checks the timeout only after a processed family frame.
         # A normal controller-bound command must be forwarded again once that
         # frame has released mainboard transfer suppression.
-        usb_client.exchange(GENERAL_COMMAND, b"mock-command sn-get", 1.0)
+        protocol_client.exchange(GENERAL_COMMAND, b"mock-command sn-get", 1.0)
         wait_for_result(b"CMD:sn-get:OK", 5.0)
-        assert download_file(usb_client, path) == content
+        assert download_file(protocol_client, path) == content
 
-        usb_client.exchange(
+        protocol_client.exchange(
             GENERAL_COMMAND, b"mock-transfer-cancel firmware", 1.0
         )
         wait_for_result(b"XFER:FIRMWARE:ERROR")
-        assert download_file(usb_client, path) == content
+        assert download_file(protocol_client, path) == content
 
-        usb_client.exchange(GENERAL_COMMAND, b"mock-transfer firmware", 1.0)
+        protocol_client.exchange(GENERAL_COMMAND, b"mock-transfer firmware", 1.0)
         wait_for_result(b"XFER:FIRMWARE:OK")
         with pytest.raises(FileTransferError, match="failed to open file"):
-            download_file(usb_client, path)
+            download_file(protocol_client, path)
     finally:
         try:
-            usb_client.exchange(GENERAL_COMMAND, b"rm /lpc1768.bin", 4.0)
+            protocol_client.exchange(GENERAL_COMMAND, b"rm /lpc1768.bin", 4.0)
         except Exception:
             pass
 
 
 @pytest.mark.hardware
 @pytest.mark.mutating
-@pytest.mark.usb
 @pytest.mark.controller
 @pytest.mark.requirement("RUN-010")
 @pytest.mark.requirement("REC-001")
 @pytest.mark.requirement("REC-002")
 def test_mock_controller_originated_command_families_receive_replies(
-    usb_client,
+    protocol_client,
 ) -> None:
     """Routes serial and recording commands into and back through controller UART."""
 
@@ -243,13 +238,13 @@ def test_mock_controller_originated_command_families_receive_replies(
     assert os.environ["Z1_ALLOW_MUTATION"] == "1"
 
     def run(command: bytes) -> None:
-        usb_client.exchange(GENERAL_COMMAND, b"mock-command " + command, 1.0)
+        protocol_client.exchange(GENERAL_COMMAND, b"mock-command " + command, 1.0)
         expected = b"CMD:" + command + b":OK"
         deadline = time.monotonic() + 5.0
         while time.monotonic() < deadline:
             payload = b"\n".join(
                 frame.payload
-                for frame in usb_client.exchange(GENERAL_COMMAND, b"diagnose", 1.0)
+                for frame in protocol_client.exchange(GENERAL_COMMAND, b"diagnose", 1.0)
             )
             if expected in payload:
                 return
@@ -266,11 +261,10 @@ def test_mock_controller_originated_command_families_receive_replies(
 @pytest.mark.controller
 @pytest.mark.sd
 @pytest.mark.tcp
-@pytest.mark.usb
 @pytest.mark.requirement("OWN-001")
 @pytest.mark.requirement("UART-003")
 def test_controller_uart_remains_live_during_host_file_transfer(
-    usb_client, tcp_host: str, sd_fixture
+    protocol_client, tcp_host: str, sd_fixture
 ) -> None:
     """Routes a controller command while TCP owns an incomplete SD upload."""
 
@@ -303,12 +297,12 @@ def test_controller_uart_remains_live_during_host_file_transfer(
         frames = receive_tcp_frames(connection, 5.0)
         assert any(frame.frame_type == FILE_GEOMETRY for frame in frames)
 
-        usb_client.exchange(GENERAL_COMMAND, b"mock-command sn-get", 1.0)
+        protocol_client.exchange(GENERAL_COMMAND, b"mock-command sn-get", 1.0)
         deadline = time.monotonic() + 5.0
         while time.monotonic() < deadline:
             diagnostic = b"\n".join(
                 frame.payload
-                for frame in usb_client.exchange(GENERAL_COMMAND, b"diagnose", 1.0)
+                for frame in protocol_client.exchange(GENERAL_COMMAND, b"diagnose", 1.0)
             )
             if b"CMD:sn-get:OK" in diagnostic:
                 break
@@ -330,7 +324,7 @@ def test_controller_uart_remains_live_during_host_file_transfer(
             except OSError:
                 pass
         try:
-            usb_client.exchange(GENERAL_COMMAND, b"rm /CXFER.BIN", 4.0)
+            protocol_client.exchange(GENERAL_COMMAND, b"rm /CXFER.BIN", 4.0)
         except Exception:
             pass
 

@@ -13,9 +13,11 @@ from typing import Any, Dict, Iterator, List
 import pytest
 
 from tests.hardware.hil_protocol import (
+    ProtocolClient,
     TcpProtocolClient,
     UsbProtocolClient,
     find_native_usb_device,
+    select_protocol_transport,
 )
 from tests.hardware.hil_websocket import open_video_socket
 
@@ -154,16 +156,44 @@ def physical_sd_fixture() -> None:
 
 
 @pytest.fixture
-def sd_client(request: pytest.FixtureRequest, tcp_host: str) -> Any:
-    """Uses native USB when present, otherwise an explicitly reachable TCP target."""
-    device, _ = find_native_usb_device()
-    if device is not None:
-        # Reuse this test's PyUSB interface. Opening a second handle to the same
-        # interface fails with "Access denied" on macOS.
-        return request.getfixturevalue("usb_client")
-    if os.getenv("Z1_HIL_HOST"):
-        return TcpProtocolClient(tcp_host)
-    pytest.skip("SD HIL requires native USB or an explicit Z1_HIL_HOST")
+def protocol_client(request: pytest.FixtureRequest) -> Iterator[ProtocolClient]:
+    """Selects one framed transport without changing protocol assertions.
+
+    ``auto`` prefers an explicitly addressed TCP target, then an already
+    enumerated native USB target, and finally TCP discovery. Tests that prove
+    USB behavior continue to request ``usb_client`` directly.
+    """
+
+    requested = os.getenv("Z1_HIL_TRANSPORT", "auto")
+    explicit_tcp = bool(os.getenv("Z1_HIL_HOST"))
+    device = None
+    if requested.lower() == "auto" and not explicit_tcp:
+        device, _ = find_native_usb_device()
+    try:
+        selected = select_protocol_transport(
+            requested,
+            explicit_tcp_host=explicit_tcp,
+            native_usb_available=device is not None,
+        )
+    except ValueError as error:
+        pytest.fail(str(error))
+
+    if selected == "usb":
+        yield request.getfixturevalue("usb_client")
+        return
+
+    client = TcpProtocolClient(request.getfixturevalue("tcp_host"))
+    try:
+        yield client
+    finally:
+        client.close()
+
+
+@pytest.fixture
+def sd_client(protocol_client: ProtocolClient) -> ProtocolClient:
+    """Retains the storage fixture name as an alias of the common client."""
+
+    return protocol_client
 
 
 @pytest.fixture(scope="session")

@@ -138,19 +138,18 @@ def test_configuration_errors_and_concurrent_updates_preserve_document(
 @pytest.mark.mutating
 @pytest.mark.timeout(360)
 @pytest.mark.sd
-@pytest.mark.usb
 @pytest.mark.requirement("HFTU-001")
 @pytest.mark.requirement("HFTD-001")
 @pytest.mark.requirement("FILE-020")
 @pytest.mark.requirement("FILE-023")
-def test_mock_sd_repeated_transfer_and_metadata_cycles(usb_client, sd_fixture) -> None:
+def test_mock_sd_repeated_transfer_and_metadata_cycles(protocol_client, sd_fixture) -> None:
     """Repeatedly uploads, verifies, renames, and deletes varied FAT files."""
 
     assert os.environ["Z1_ALLOW_MUTATION"] == "1"
     directory = f"/sd/E{uuid.uuid4().hex[:5].upper()}"
     try:
         created = _payload(
-            usb_client.exchange(
+            protocol_client.exchange(
                 GENERAL_COMMAND, f"mkdir {directory}".encode("ascii"), 5.0
             )
         ).lower()
@@ -161,19 +160,19 @@ def test_mock_sd_repeated_transfer_and_metadata_cycles(usb_client, sd_fixture) -
             size = 1024 + cycle * 173
             content = bytes((index * (cycle + 3) + cycle) & 0xFF for index in range(size))
             try:
-                upload_file(usb_client, source, content, block_size=511)
-                assert download_file(usb_client, source) == content
+                upload_file(protocol_client, source, content, block_size=511)
+                assert download_file(protocol_client, source) == content
                 renamed = _payload(
-                    usb_client.exchange(
+                    protocol_client.exchange(
                         GENERAL_COMMAND,
                         f"mv {source} {moved}".encode("ascii"),
                         5.0,
                     )
                 ).lower()
                 assert b"renamed" in renamed
-                assert download_file(usb_client, moved) == content
+                assert download_file(protocol_client, moved) == content
                 removed = _payload(
-                    usb_client.exchange(
+                    protocol_client.exchange(
                         GENERAL_COMMAND, f"rm {moved}".encode("ascii"), 5.0
                     )
                 ).lower()
@@ -184,7 +183,7 @@ def test_mock_sd_repeated_transfer_and_metadata_cycles(usb_client, sd_fixture) -
                     f"moved={moved}, bytes={size}, block_size=511: {error}"
                 )
     finally:
-        _remove(usb_client, directory)
+        _remove(protocol_client, directory)
 
 
 @pytest.mark.hardware
