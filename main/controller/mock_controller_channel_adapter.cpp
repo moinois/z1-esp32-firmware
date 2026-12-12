@@ -22,6 +22,7 @@ constexpr std::string_view mock_diagnostic =
     "{MOCK:1|UART:OK|CTRL:SIMULATED}\n";
 constexpr std::size_t fragmented_read_size = 7U;
 constexpr std::uint16_t transfer_data_size = 512U;
+constexpr std::size_t configuration_minimum_remaining_space = 80U;
 constexpr std::string_view transfer_command_prefix = "mock-transfer ";
 constexpr std::string_view transfer_error_command_prefix =
     "mock-transfer-error ";
@@ -256,6 +257,42 @@ void MockControllerChannelAdapter::handle_transfer_response(
         static_cast<std::uint32_t>(frame.payload[3]);
     if (received_index != transfer_index_) {
         complete_transfer(false);
+        return;
+    }
+    if (transfer_kind_ == TransferKind::configuration) {
+        // Configuration data may aggregate several records into one reply.
+        // Advance by consumed records and recognize the producer's bounded
+        // end-of-input shapes instead of treating geometry count as packets.
+        const auto data_begin = frame.payload.begin() + 4;
+        const std::size_t data_size = frame.payload.size() - 4U;
+        const bool reached_end_with_space =
+            data_size <= transfer_data_size &&
+            transfer_data_size - data_size >=
+                configuration_minimum_remaining_space;
+        const bool reached_unterminated_final_record =
+            data_size >= 2U && frame.payload.back() == '\n' &&
+            frame.payload[frame.payload.size() - 2U] != '\n' &&
+            frame.payload[frame.payload.size() - 2U] != 0U;
+        if (reached_end_with_space || reached_unterminated_final_record) {
+            complete_transfer(true);
+            return;
+        }
+
+        std::uint32_t consumed_records = static_cast<std::uint32_t>(
+            std::count(data_begin, frame.payload.end(),
+                       static_cast<std::uint8_t>('\n')));
+        if (consumed_records > 0U && frame.payload.back() == '\n' &&
+            (frame.payload[frame.payload.size() - 2U] == '\n' ||
+             frame.payload[frame.payload.size() - 2U] == 0U)) {
+            --consumed_records;
+        }
+        if (consumed_records == 0U) {
+            complete_transfer(false);
+            return;
+        }
+        transfer_index_ =
+            (received_index <= 1U ? 0U : received_index) + consumed_records;
+        request_transfer_data();
     } else if (transfer_index_ < transfer_frame_count_) {
         ++transfer_index_;
         request_transfer_data();
