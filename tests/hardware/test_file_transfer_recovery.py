@@ -22,6 +22,7 @@ from tests.hardware.hil_file_transfer import (
 from tests.hardware.hil_protocol import (
     GENERAL_COMMAND,
     TcpProtocolClient,
+    UsbProtocolClient,
     receive_tcp_frames,
 )
 from tools.wifi_provision_protocol import encode_frame
@@ -140,7 +141,8 @@ def test_tcp_download_inactivity_aborts_and_releases_owner(
         # its connection closes. Wait without issuing competing commands so
         # this case starts from an observable idle-owner boundary.
         time.sleep(10.5)
-        protocol_client.receive(1.0)
+        if isinstance(protocol_client, UsbProtocolClient):
+            protocol_client.receive(1.0)
         upload_file(protocol_client, path, content)
         with socket.create_connection((tcp_host, 2222), timeout=3.0) as connection:
             connection.settimeout(12.0)

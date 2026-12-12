@@ -102,7 +102,7 @@ def _send_data_with_timed_retry(
     timeout_seconds: float,
     *,
     maximum_attempts: int = 4,
-) -> ReceivedFrame:
+) -> List[ReceivedFrame]:
     """Resends one data packet when HFT-022 reports a timed retry.
 
     The command, MD5, and geometry phases deliberately advance after a retry:
@@ -122,7 +122,10 @@ def _send_data_with_timed_retry(
         )
         prompt = _prompt(responses, expected_type)
         if prompt is not None:
-            return prompt
+            # Retain every frame from the same transport read. TCP may
+            # coalesce the final B4 acknowledgement and 0x90 ownership-release
+            # event, while USB commonly delivers them in separate reads.
+            return responses
     raise FileTransferError(
         f"target repeated timed retry for response 0x{expected_type:02x}"
     )
@@ -198,22 +201,26 @@ def upload_file(
         expected_response = (
             FILE_COMPLETE if expected_sequence == len(blocks) else FILE_DATA
         )
-        responses = [
-            _send_data_with_timed_retry(
-                client,
-                expected_sequence.to_bytes(4, "big") + block,
-                expected_response,
-                timeout_seconds,
-            )
-        ]
+        responses = _send_data_with_timed_retry(
+            client,
+            expected_sequence.to_bytes(4, "big") + block,
+            expected_response,
+            timeout_seconds,
+        )
 
     # B4 acknowledges the final data write, while HFTU-009 releases ownership
     # and then emits 0x90. Waiting for that protocol event prevents the next
     # operation from racing finalization or consuming the delayed success frame.
-    released = client.receive(
-        timeout_seconds,
-        terminal_types=frozenset({FILE_SUCCESS, FILE_CANCEL}),
-    )
+    released = [
+        response
+        for response in responses
+        if response.frame_type in {FILE_SUCCESS, FILE_CANCEL}
+    ]
+    if not released:
+        released = client.receive(
+            timeout_seconds,
+            terminal_types=frozenset({FILE_SUCCESS, FILE_CANCEL}),
+        )
     _frame(released, FILE_SUCCESS)
 
 

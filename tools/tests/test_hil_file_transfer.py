@@ -78,6 +78,25 @@ class HilFileTransferTests(unittest.TestCase):
         self.assertEqual(client.requests[3], (FILE_DATA, b"\0\0\0\1abc"))
         self.assertEqual(client.requests[4], (FILE_DATA, b"\0\0\0\2def"))
 
+    def test_upload_accepts_coalesced_completion_and_success(self) -> None:
+        """Retains a TCP read containing both final target events."""
+
+        data = b"abc"
+        client = ScriptedClient(
+            [
+                [ReceivedFrame(FILE_GEOMETRY, b"")],
+                [ReceivedFrame(FILE_DATA, (1).to_bytes(4, "big"))],
+                [
+                    ReceivedFrame(FILE_COMPLETE, b"ok\r\n"),
+                    ReceivedFrame(FILE_SUCCESS, b"Info: upload success"),
+                ],
+            ]
+        )
+
+        upload_file(client, "/coalesced.bin", data)
+
+        self.assertEqual(client.responses, [])
+
     def test_download_uses_announced_geometry_and_verifies_md5(self) -> None:
         data = b"abcdef"
         digest = hashlib.md5(data).hexdigest().encode("ascii")
