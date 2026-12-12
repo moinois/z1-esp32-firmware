@@ -71,10 +71,8 @@ python3 tools/build_firmware.py --live
 python3 tools/build_firmware.py --mock sd
 python3 tools/build_firmware.py --mock-all
 python3 tools/build_firmware.py --live --alt_webui
-python3 tools/build_firmware.py --live --release \
-  --mainboard-version 0x00010203
-python3 tools/build_firmware.py --live --release --compact \
-  --mainboard-version 0x00010203
+python3 tools/build_firmware.py --live --release
+python3 tools/build_firmware.py --live --release --compact
 ```
 
 As more adapters are implemented, combinations such as `--mock sd,camera`
@@ -92,6 +90,21 @@ python3 tools/build_firmware.py --mock sd --flash \
 
 The normal `idf.py build` path remains governed by `sdkconfig.defaults`, where
 all mocks are disabled.
+
+`firmware-version.conf` is the authoritative version source. Its major, minor,
+and revision bytes generate both the human-readable mainboard identity and the
+unsigned 32-bit value stored in the aggregate update package. The configured
+`VERSION_COMMUNITY=true` appends `c` to the controller command and
+`/api/firmware/info` responses. `--strict-version` omits that marker for an
+exact legacy-specification build; `--community-version` is the corresponding
+explicit override when the configuration is false. The effective selection,
+reported identity, and encoded value are recorded in
+`hardware-selection.json`. For example:
+
+```text
+python3 tools/build_firmware.py --live --release -B build-community
+python3 tools/build_firmware.py --live --release --strict-version -B build-strict
+```
 
 After ESP-IDF activation, the helper uses the local `IDF_PATH` and
 `IDF_PYTHON_ENV_PATH` variables to find the SDK script and Python environment.
@@ -128,9 +141,9 @@ strings. DIAG-025 and DIAG-034--DIAG-036 are intentional narrow exceptions:
 the BLUFI and controller-transfer INFO call sites are retained and enabled per
 tag because the specification requires those records. The shared factory remains in the source
 tree, but compile-time `if constexpr` selection plus linker garbage collection
-removes unreferenced mock paths from the live image. `--mainboard-version`
-supplies the aggregate package metadata and requires `--release`; it does not
-change the ESP-IDF application version.
+removes unreferenced mock paths from the live image. Release packaging reads
+the numeric identity from `firmware-version.conf`; the build helper has no
+independent version override that could diverge from the runtime identity.
 
 Non-release development builds use `partitions-dev.csv`, which preserves the
 larger 2 MiB OTA slots and 1 MiB SPIFFS volume used before the specification

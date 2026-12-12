@@ -15,6 +15,7 @@ from tools.build_firmware import (
     select_webui_source,
     write_build_selection,
 )
+from tools.firmware_version import FirmwareVersion
 
 
 class BuildFirmwareTests(unittest.TestCase):
@@ -95,6 +96,10 @@ class BuildFirmwareTests(unittest.TestCase):
                     "selected_mocks": ["sd"],
                     "release": False,
                     "compact": False,
+                    "firmware_version": "0.1.13",
+                    "mainboard_version": "0x0000010D",
+                    "configured_community_version": True,
+                    "community_version_suffix": "",
                     "partition_table": "partitions.csv",
                     "webui_source": "webui",
                 },
@@ -145,6 +150,36 @@ class BuildFirmwareTests(unittest.TestCase):
             text = live_config.read_text(encoding="utf-8")
             self.assertIn("# CONFIG_Z1_MOCK_ALL_HARDWARE is not set", text)
             self.assertIn("# CONFIG_Z1_MOCK_SD_HARDWARE is not set", text)
+
+    def test_community_version_is_an_explicit_audited_selection(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            config, manifest = write_build_selection(
+                Path(directory),
+                {},
+                set(),
+                mock_all=False,
+                community_version=True,
+                version=FirmwareVersion(0, 1, 13, True),
+            )
+
+            self.assertNotIn("COMMUNITY_VERSION", config.read_text(encoding="utf-8"))
+            self.assertEqual(
+                {
+                    key: json.loads(manifest.read_text(encoding="utf-8"))[key]
+                    for key in (
+                        "firmware_version",
+                        "mainboard_version",
+                        "configured_community_version",
+                        "community_version_suffix",
+                    )
+                },
+                {
+                    "firmware_version": "0.1.13c",
+                    "mainboard_version": "0x0000010D",
+                    "configured_community_version": True,
+                    "community_version_suffix": "c",
+                },
+            )
 
     def test_release_enables_size_optimization_and_rejects_mocks(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -214,7 +249,9 @@ class BuildFirmwareTests(unittest.TestCase):
                 application_binary(build), (build / "renamed-mainboard.bin").resolve()
             )
             self.assertEqual(
-                release_package_command(root, build, 0x010203)[-4:],
+                release_package_command(
+                    root, build, FirmwareVersion(1, 2, 3, False)
+                )[-4:],
                 [
                     "--mainboard-version",
                     "0x00010203",

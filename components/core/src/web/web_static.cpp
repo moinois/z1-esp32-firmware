@@ -1,6 +1,8 @@
 /** @file @brief Implements literal static paths, MIME selection, and firmware identity. */
 #include "core/web/web_static.hpp"
 
+#include "z1_firmware_version_config.hpp"
+
 namespace firmware::core {
 namespace {
 
@@ -11,9 +13,25 @@ constexpr std::string_view html_mime_type = "text/html";
 constexpr std::string_view css_mime_type = "text/css";
 constexpr std::string_view javascript_mime_type = "application/javascript";
 constexpr std::string_view plain_text_mime_type = "text/plain";
-constexpr std::string_view fixed_firmware_identity =
-    "{\"version\":\"0.1.13\",\"build_date\":\"2026.08.05\","
-    "\"idf_ver\":\"v5.4.1\"}";
+constexpr std::string_view firmware_build_date = "2026.08.05";
+constexpr std::string_view firmware_idf_version = "v5.4.1";
+
+std::string make_firmware_identity(bool community_version) {
+    std::string identity = "{\"version\":\"";
+    identity.append(version::text);
+    if (community_version) {
+        identity.push_back('c');
+    }
+    identity.append("\",\"build_date\":\"");
+    identity.append(firmware_build_date);
+    identity.append("\",\"idf_ver\":\"");
+    identity.append(firmware_idf_version);
+    identity.append("\"}");
+    return identity;
+}
+
+const std::string fixed_firmware_identity = make_firmware_identity(false);
+const std::string community_firmware_identity = make_firmware_identity(true);
 
 // Reports whether the complete path names a directory resource.
 bool ends_in_directory_separator(std::string_view path) {
@@ -48,8 +66,11 @@ std::string_view static_mime_type(std::string_view path) {
     return plain_text_mime_type;
 }
 
-std::string_view firmware_identity_json() {
-    return fixed_firmware_identity;
+std::string_view firmware_identity_json(bool community_version) {
+    const std::string& selected = community_version
+        ? community_firmware_identity
+        : fixed_firmware_identity;
+    return std::string_view(selected);
 }
 
 }  // namespace firmware::core

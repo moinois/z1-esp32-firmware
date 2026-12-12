@@ -1,6 +1,8 @@
 /** @file @brief Implements TCP control listener configuration and bounded connection slots. */
 #include "tcp_control_adapter.hpp"
 
+#include "z1_firmware_version_config.hpp"
+
 #include "esp_log.h"
 #include "esp_heap_caps.h"
 #include "freertos/FreeRTOS.h"
@@ -463,7 +465,8 @@ void handle_tcp_local_frame(firmware::application::TcpClientSession& session,
                 }
             } else {
                 static_cast<void>(session.queue_frame(
-                    shared_controller_snapshots().version_reply()));
+                    shared_controller_snapshots().version_reply(
+                        firmware::core::version::community)));
             }
         } else {
             TcpFilesystemAdapter filesystem_port(session);

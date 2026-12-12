@@ -1,6 +1,8 @@
 /** @file @brief Implements TinyUSB vendor callbacks over the transport-neutral USB policies. */
 #include "usb_device_adapter.hpp"
 
+#include "z1_firmware_version_config.hpp"
+
 #include "tinyusb.h"
 #include "tusb.h"
 #include "class/vendor/vendor_device.h"
@@ -1202,7 +1204,8 @@ void usb_local_command_task(void* /* unused */) {
                  {response.begin(), response.end()}}));
 #endif
         } else if (match.kind == firmware::core::CommandKind::version) {
-            const auto response = shared_controller_snapshots().version_reply();
+            const auto response = shared_controller_snapshots().version_reply(
+                firmware::core::version::community);
             static_cast<void>(queue_usb_frame(response));
         }
         vTaskDelay(pdMS_TO_TICKS(local_command_settle_milliseconds));

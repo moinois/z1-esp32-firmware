@@ -1,6 +1,8 @@
 # Host builds exercise portable firmware logic; ESP-IDF builds use the same sources.
 cmake_minimum_required(VERSION 3.20)
 
+include(cmake/load_firmware_version.cmake)
+
 if(DEFINED ENV{IDF_PATH} AND (DEFINED ESP_PLATFORM OR CMAKE_TOOLCHAIN_FILE MATCHES "esp-idf"))
     include($ENV{IDF_PATH}/tools/cmake/project.cmake)
     project(mainboard_firmware VERSION 1)

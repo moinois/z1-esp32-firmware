@@ -1,6 +1,8 @@
 /** @file @brief Implements exact ESP-IDF HTTP listener configuration and nonfatal startup. */
 #include "http_server_adapter.hpp"
 
+#include "z1_firmware_version_config.hpp"
+
 #include "usb_device_adapter.hpp"
 
 #include "esp_err.h"
@@ -712,7 +714,8 @@ esp_err_t static_file_handler(httpd_req_t* request) {
 // Sends the immutable firmware identity payload for the public API endpoint.
 esp_err_t firmware_info_handler(httpd_req_t* request) {
     httpd_resp_set_type(request, "application/json");
-    const std::string_view payload = firmware::core::firmware_identity_json();
+    const std::string_view payload = firmware::core::firmware_identity_json(
+        firmware::core::version::community);
     return httpd_resp_send(request, payload.data(), payload.size());
 }
 
