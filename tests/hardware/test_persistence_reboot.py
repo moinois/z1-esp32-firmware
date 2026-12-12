@@ -85,6 +85,7 @@ def _wait_for_wifi_diagnostics(host: str, timeout_seconds: float = 45.0) -> dict
 
 @pytest.mark.hardware
 @pytest.mark.destructive
+@pytest.mark.usb
 @pytest.mark.tcp
 @pytest.mark.wifi
 @pytest.mark.controller

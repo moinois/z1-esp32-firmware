@@ -28,6 +28,7 @@ from tools.wifi_provision_protocol import encode_frame
 
 @pytest.mark.hardware
 @pytest.mark.readonly
+@pytest.mark.usb
 @pytest.mark.controller
 def test_mock_controller_populates_runtime_snapshots(usb_client) -> None:
     """Exercises controller routing without claiming physical UART conformance."""
@@ -62,6 +63,7 @@ def test_mock_controller_populates_runtime_snapshots(usb_client) -> None:
 
 @pytest.mark.hardware
 @pytest.mark.mutating
+@pytest.mark.usb
 @pytest.mark.controller
 @pytest.mark.sd
 @pytest.mark.requirement("LPC-010")
@@ -121,6 +123,7 @@ def test_mock_controller_completes_all_transfer_families(
 
 @pytest.mark.hardware
 @pytest.mark.mutating
+@pytest.mark.usb
 @pytest.mark.controller
 @pytest.mark.sd
 @pytest.mark.requirement("LPC-013")
@@ -165,6 +168,7 @@ def test_mock_controller_rejects_malformed_geometry_and_recovers(
 
 @pytest.mark.hardware
 @pytest.mark.mutating
+@pytest.mark.usb
 @pytest.mark.controller
 @pytest.mark.sd
 @pytest.mark.requirement("LPCFW-006")
@@ -224,6 +228,7 @@ def test_mock_controller_timeout_and_cancel_preserve_staged_firmware(
 
 @pytest.mark.hardware
 @pytest.mark.mutating
+@pytest.mark.usb
 @pytest.mark.controller
 @pytest.mark.requirement("RUN-010")
 @pytest.mark.requirement("REC-001")

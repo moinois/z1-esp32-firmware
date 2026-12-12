@@ -82,6 +82,7 @@ def test_large_static_asset_completes_without_transport_stall(tcp_host: str) -> 
 
 @pytest.mark.hardware
 @pytest.mark.mutating
+@pytest.mark.usb
 @pytest.mark.http
 @pytest.mark.sd
 @pytest.mark.requirement("CFG-010")

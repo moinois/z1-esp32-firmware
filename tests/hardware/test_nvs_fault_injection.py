@@ -34,6 +34,7 @@ def _first_boot(client) -> bytes:
 
 @pytest.mark.hardware
 @pytest.mark.mutating
+@pytest.mark.usb
 @pytest.mark.controller
 @pytest.mark.requirement("BOOT-001")
 @pytest.mark.requirement("BOOT-002")

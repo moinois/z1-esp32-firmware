@@ -67,6 +67,8 @@ def _wait_for_settings(
 
 
 @pytest.mark.hardware
+@pytest.mark.readonly
+@pytest.mark.usb
 @pytest.mark.requirement("APCMD-002")
 def test_softap_get_has_the_exact_normative_shape(usb_client: UsbProtocolClient) -> None:
     """Checks retained AP state over the native USB command path."""
@@ -79,6 +81,8 @@ def test_softap_get_has_the_exact_normative_shape(usb_client: UsbProtocolClient)
 
 
 @pytest.mark.hardware
+@pytest.mark.readonly
+@pytest.mark.usb
 @pytest.mark.requirement("APQ-001")
 @pytest.mark.requirement("APQ-002")
 @pytest.mark.requirement("APQ-003")
@@ -98,6 +102,7 @@ def test_all_station_and_softap_query_parameters_reply_over_usb(
 
 @pytest.mark.hardware
 @pytest.mark.mutating
+@pytest.mark.usb
 @pytest.mark.requirement("APCFG-005")
 @pytest.mark.requirement("APCMD-004")
 @pytest.mark.requirement("APCMD-005")
@@ -136,6 +141,7 @@ def test_reversible_softap_mutations_update_get_and_restore(
 
 @pytest.mark.hardware
 @pytest.mark.destructive
+@pytest.mark.usb
 @pytest.mark.requirement("APCFG-001")
 @pytest.mark.requirement("APCFG-002")
 @pytest.mark.requirement("APCFG-003")

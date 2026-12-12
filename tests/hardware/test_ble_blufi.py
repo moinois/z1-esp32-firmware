@@ -799,6 +799,7 @@ def test_blufi_remains_responsive_during_usb_http_and_wifi_diagnostics(
 
 @pytest.mark.hardware
 @pytest.mark.destructive
+@pytest.mark.usb
 @pytest.mark.ble
 @pytest.mark.diagnostics
 @pytest.mark.requirement("BLE-003")

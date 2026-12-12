@@ -18,6 +18,7 @@ from tests.hardware.hil_ota import (
 
 @pytest.mark.hardware
 @pytest.mark.destructive
+@pytest.mark.usb
 @pytest.mark.http
 @pytest.mark.requirement("WEBUP-020")
 @pytest.mark.requirement("WEBUP-022")
