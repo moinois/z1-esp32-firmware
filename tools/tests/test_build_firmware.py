@@ -9,6 +9,7 @@ from pathlib import Path
 
 from tools.build_firmware import (
     application_binary,
+    display_path,
     discover_mock_adapters,
     load_camera_profiles,
     release_package_command,
@@ -38,6 +39,17 @@ class BuildFirmwareTests(unittest.TestCase):
                     "sd": "CONFIG_Z1_MOCK_SD_HARDWARE",
                 },
             )
+
+    def test_displays_repository_and_external_build_paths(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "repository"
+            internal = root / "build" / "firmware.bin"
+            external = Path(directory) / "external" / "firmware.bin"
+
+            self.assertEqual(
+                display_path(internal, root), Path("build/firmware.bin")
+            )
+            self.assertEqual(display_path(external, root), external)
 
     def test_camera_profiles_use_short_names_and_validate_membership(self) -> None:
         profiles = load_camera_profiles(

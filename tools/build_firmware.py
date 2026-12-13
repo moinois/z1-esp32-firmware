@@ -59,6 +59,15 @@ def release_package_command(
     ]
 
 
+def display_path(path: Path, root: Path) -> Path:
+    """Uses a compact repository-relative path without rejecting external builds."""
+
+    try:
+        return path.relative_to(root)
+    except ValueError:
+        return path
+
+
 def discover_mock_adapters(kconfig_path: Path) -> dict[str, str]:
     """Returns CLI names and Kconfig symbols for every specific mock adapter."""
 
@@ -396,10 +405,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     print("Release build completed successfully.")
     print()
     print("Built firmware:")
-    print(f"  {firmware_path.relative_to(root)}")
+    print(f"  {display_path(firmware_path, root)}")
     print()
     print("Built update package:")
-    print(f"  {package_path.relative_to(root)}")
+    print(f"  {display_path(package_path, root)}")
 
     return 0
 
