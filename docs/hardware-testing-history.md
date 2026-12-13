@@ -1115,3 +1115,25 @@ confirmed ESP32 reboot also reported `OTA:0,0`, and the stale
 active as `C:1` with version `1.1.2.0.1.13`. The separately observed controller
 RX alarm repeats on an approximately ten-second interval and is not treated as
 evidence of an OTA-state failure.
+
+## Community controller startup integration refresh (2026-12-13)
+
+The physical Z1 was rechecked with community controller firmware `2.3.1c` and
+the repository ESP image reporting `0.1.13c`. Read-only version, status, and
+diagnostic exchanges confirmed the combined identity
+`2.3.1c.0.1.13c`, an idle controller after its brief startup `Home` state, and
+the connected-controller field `C:1`.
+
+An empty temporary `/sd/serial.log` then captured the controller-initiated
+configuration refresh across a power cycle. The trace contained the `0xd1`
+start request, `0xd2` layout response with 512-byte frame size, controller data
+request, and `0xd3` data response. The 5,778-byte `/sd/config.txt` remained
+byte-identical at SHA-256
+`e0cbda0a3caecf93453fa966cb12cf4850fdc6e544bb77b298be469abc628af2`.
+Because `serial.log` did not exist before the test, cleanup removed the
+temporary file and verified its original absence. The Shelly output was also
+verified off at completion.
+
+This is target-runtime and physical controller-link evidence only. No motion,
+USB, OTA, aggregate update, or controller firmware write was requested, and it
+does not validate the destructive firmware-transfer path.
