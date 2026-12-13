@@ -37,6 +37,7 @@ struct MachineConsoleEvent {
     std::uint8_t slot = 0U;
     std::uint32_t generation = 0U;
     std::string peer_address;
+    std::string session_id;
     std::uint8_t frame_type = 0U;
     std::string text;
     bool truncated = false;
@@ -48,6 +49,7 @@ public:
     void observe(MachineConsoleSource source, MachineConsoleDirection direction,
                  std::uint8_t slot, std::uint32_t generation,
                  std::string_view peer_address,
+                 std::string_view session_id,
                  const core::Frame& frame,
                  std::uint64_t milliseconds);
 
@@ -60,7 +62,22 @@ private:
     std::uint64_t next_sequence_ = 1U;
 };
 
-/** Builds one controller-native general-command frame from one bounded MDI line. */
-std::optional<core::Frame> make_machine_mdi_frame(std::string_view command);
+/** Route required to preserve the native command semantics of one Web command. */
+enum class MachineConsoleCommandRoute {
+    controller,
+    local_status,
+    local_diagnostic,
+    local_version,
+    unsupported_local,
+};
+
+struct MachineConsoleCommand {
+    core::Frame frame;
+    MachineConsoleCommandRoute route = MachineConsoleCommandRoute::controller;
+};
+
+/** Classifies and frames one bounded Web command without executing it. */
+std::optional<MachineConsoleCommand> make_machine_console_command(
+    std::string_view command);
 
 }  // namespace firmware::application

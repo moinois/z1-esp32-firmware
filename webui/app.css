@@ -61,13 +61,22 @@ section { padding:24px; border:1px solid #26343a; border-radius:18px; background
 .console-panel { margin-top:22px; padding:16px; border:1px solid #2a3940; border-radius:12px; background:#0b1114; }
 .console-heading { display:flex; align-items:center; justify-content:space-between; gap:16px; }
 .console-heading h3 { margin-top:4px; }
+.console-tools { display:flex; align-items:end; gap:8px; }
+.console-filter { display:flex; align-items:center; gap:7px; white-space:nowrap; }
+.console-filter select { width:auto; min-width:138px; margin:0; padding:9px 28px 9px 10px; }
+.console-icon-button { display:inline-flex; width:40px; height:40px; align-items:center; justify-content:center; padding:0; }
+.console-icon-button svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round; }
+.console-icon-button [hidden] { display:none; }
+.console-icon-button.is-paused { color:#07110f; background:#65d6c4; }
 .console-description { margin:10px 0 12px; color:#829399; font-size:.76rem; line-height:1.45; }
 .machine-console { height:230px; overflow:auto; border:1px solid #26343a; border-radius:8px; background:#070a0c; font:500 .78rem/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
 .console-empty { margin:0; padding:14px; color:#65757a; }
 .console-entry { display:grid; grid-template-columns:24px 48px 18px minmax(0,1fr); gap:7px; align-items:start; padding:6px 9px; border-top:1px solid rgba(51,69,76,.32); color:#edf3f5; }
 .console-entry:first-child { border-top:0; }
+.console-entry[hidden] { display:none; }
 .console-entry:not(.console-source-web) { color:#8b9b9f; background:rgba(255,255,255,.012); }
 .console-source-web { background:rgba(101,214,196,.075); }
+.console-source-web.console-other-web-session { color:#9aadaa; background:rgba(101,214,196,.025); }
 .console-source-icon { display:inline-flex; width:20px; height:20px; align-items:center; justify-content:center; border:1px solid currentColor; border-radius:5px; color:#65d6c4; cursor:help; }
 .console-source-icon svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.35; stroke-linecap:round; stroke-linejoin:round; }
 .console-source-icon circle { fill:currentColor; stroke:none; }
@@ -153,4 +162,4 @@ dd { margin:5px 0 0; font-weight:700; overflow-wrap:anywhere; }
 .webui-footer { display:flex; justify-content:flex-end; gap:5px; padding:2px 4px 0; color:#65757a; font-size:.68rem; letter-spacing:.04em; }
 .webui-footer strong { color:#829399; font-weight:700; }
 @media (max-width:760px) { .control-layout{grid-template-columns:1fr 1fr}.xy-pad{grid-column:1/-1}.emergency-stop{grid-column:1/-1;min-height:110px}.control-heading{flex-direction:column}.machine-state-card{width:100%} }
-@media (max-width:650px) { main{padding:32px 0}.section-heading{align-items:flex-start;gap:18px;flex-direction:column}.heading-actions{width:100%;flex-wrap:wrap}.heading-actions button,.heading-actions .advanced-toggle{flex:1}.setting-row td{padding:7px 6px}.settings-table thead th,.setting-group th,.setting-subgroup th{padding-left:9px;padding-right:9px}.setting-row .remove{padding:10px 8px}.xy-pad{grid-template-columns:68px minmax(100px,1fr) 68px}.position-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.machine-actions{grid-template-columns:1fr}.console-heading{align-items:flex-start}.console-entry{grid-template-columns:22px 40px 14px minmax(0,1fr);gap:5px;padding-left:7px;padding-right:7px}.mdi-input-row{grid-template-columns:1fr}.mdi-input-row button{width:100%} }
+@media (max-width:650px) { main{padding:32px 0}.section-heading{align-items:flex-start;gap:18px;flex-direction:column}.heading-actions{width:100%;flex-wrap:wrap}.heading-actions button,.heading-actions .advanced-toggle{flex:1}.setting-row td{padding:7px 6px}.settings-table thead th,.setting-group th,.setting-subgroup th{padding-left:9px;padding-right:9px}.setting-row .remove{padding:10px 8px}.xy-pad{grid-template-columns:68px minmax(100px,1fr) 68px}.position-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.machine-actions{grid-template-columns:1fr}.console-heading{align-items:flex-start;flex-direction:column}.console-tools{width:100%;flex-wrap:wrap}.console-filter{flex:1}.console-filter select{flex:1}.console-entry{grid-template-columns:22px 40px 14px minmax(0,1fr);gap:5px;padding-left:7px;padding-right:7px}.mdi-input-row{grid-template-columns:1fr}.mdi-input-row button{width:100%} }

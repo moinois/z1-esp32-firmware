@@ -2,6 +2,7 @@
 #include "application/web/machine_console.hpp"
 
 #include "core/protocol/protocol_constants.hpp"
+#include "core/protocol/text.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -32,17 +33,24 @@ std::string display_text(core::BytesView payload, bool& truncated) {
     return output;
 }
 
+bool starts_with(core::BytesView payload, std::string_view prefix) {
+    return payload.size() >= prefix.size() &&
+           std::equal(prefix.begin(), prefix.end(), payload.begin());
+}
+
 }  // namespace
 
 void MachineConsoleHistory::observe(
     MachineConsoleSource source, MachineConsoleDirection direction,
     std::uint8_t slot, std::uint32_t generation, std::string_view peer_address,
-    const core::Frame& frame, std::uint64_t milliseconds) {
+    std::string_view session_id, const core::Frame& frame,
+    std::uint64_t milliseconds) {
     bool truncated = false;
     std::string text = display_text(frame.payload, truncated);
     events_.push_back({next_sequence_++, milliseconds, source, direction, slot,
-                       generation, std::string(peer_address), frame.type,
-                       std::move(text), truncated});
+                       generation, std::string(peer_address),
+                       std::string(session_id), frame.type, std::move(text),
+                       truncated});
     if (events_.size() > machine_console_capacity) events_.pop_front();
 }
 
@@ -61,15 +69,42 @@ std::uint64_t MachineConsoleHistory::latest_sequence() const {
 
 std::size_t MachineConsoleHistory::size() const { return events_.size(); }
 
-std::optional<core::Frame> make_machine_mdi_frame(std::string_view command) {
+std::optional<MachineConsoleCommand> make_machine_console_command(
+    std::string_view command) {
     if (command.empty() || command.size() > machine_mdi_command_limit ||
         command.find('\0') != std::string_view::npos ||
         command.find('\r') != std::string_view::npos ||
         command.find('\n') != std::string_view::npos) {
         return std::nullopt;
     }
-    return core::Frame{core::protocol::general_command,
-                       {command.begin(), command.end()}};
+    core::Frame frame{core::protocol::general_command,
+                      {command.begin(), command.end()}};
+    if (frame.payload.front() == '?') {
+        frame.type = core::protocol::single_command;
+        return MachineConsoleCommand{std::move(frame),
+                                     MachineConsoleCommandRoute::local_status};
+    }
+
+    if (starts_with(frame.payload, "play")) {
+        return MachineConsoleCommand{
+            std::move(frame), MachineConsoleCommandRoute::unsupported_local};
+    }
+
+    const auto match = core::recognize_command(frame.payload);
+    if (match.kind == core::CommandKind::unknown || !match.accepted) {
+        return MachineConsoleCommand{
+            std::move(frame), MachineConsoleCommandRoute::controller};
+    }
+    if (match.kind == core::CommandKind::diagnose) {
+        return MachineConsoleCommand{
+            std::move(frame), MachineConsoleCommandRoute::local_diagnostic};
+    }
+    if (match.kind == core::CommandKind::version) {
+        return MachineConsoleCommand{
+            std::move(frame), MachineConsoleCommandRoute::local_version};
+    }
+    return MachineConsoleCommand{
+        std::move(frame), MachineConsoleCommandRoute::unsupported_local};
 }
 
 }  // namespace firmware::application

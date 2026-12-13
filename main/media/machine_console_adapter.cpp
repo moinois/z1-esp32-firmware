@@ -42,16 +42,29 @@ void observe_host_machine_command(
     std::lock_guard<std::mutex> lock(history_mutex);
     history.observe(source,
                     firmware::application::MachineConsoleDirection::request,
-                    host.slot, host.generation, peer_address, frame,
+                    host.slot, host.generation, peer_address, {}, frame,
                     now_milliseconds());
 }
 
-void observe_web_machine_command(const firmware::core::Frame& frame) {
+void observe_web_machine_command(const firmware::core::Frame& frame,
+                                 std::string_view session_id,
+                                 std::string_view peer_address) {
     if (!command_frame(frame)) return;
     std::lock_guard<std::mutex> lock(history_mutex);
     history.observe(firmware::application::MachineConsoleSource::web,
                     firmware::application::MachineConsoleDirection::request,
-                    0U, 0U, {}, frame, now_milliseconds());
+                    0U, 0U, peer_address, session_id, frame,
+                    now_milliseconds());
+}
+
+void observe_web_machine_response(const firmware::core::Frame& frame,
+                                  std::string_view session_id,
+                                  std::string_view peer_address) {
+    std::lock_guard<std::mutex> lock(history_mutex);
+    history.observe(firmware::application::MachineConsoleSource::web,
+                    firmware::application::MachineConsoleDirection::response,
+                    0U, 0U, peer_address, session_id, frame,
+                    now_milliseconds());
 }
 
 void observe_controller_machine_response(const firmware::core::Frame& frame) {
@@ -59,7 +72,7 @@ void observe_controller_machine_response(const firmware::core::Frame& frame) {
     std::lock_guard<std::mutex> lock(history_mutex);
     history.observe(firmware::application::MachineConsoleSource::controller,
                     firmware::application::MachineConsoleDirection::response,
-                    0U, 0U, {}, frame, now_milliseconds());
+                    0U, 0U, {}, {}, frame, now_milliseconds());
 }
 
 std::vector<firmware::application::MachineConsoleEvent>

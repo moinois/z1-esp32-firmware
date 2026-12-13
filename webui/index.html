@@ -93,18 +93,36 @@
           <div class="console-heading">
             <div>
               <span class="machine-state-label">Machine activity</span>
-              <h3 id="console-title">Console and MDI</h3>
+              <h3 id="console-title">Console and command input</h3>
             </div>
-            <button id="clear-console" type="button" class="secondary">Clear display</button>
+            <div class="console-tools">
+              <label class="console-filter" for="console-filter">Show
+                <select id="console-filter">
+                  <option value="all">All sessions</option>
+                  <option value="current">This Web session</option>
+                </select>
+              </label>
+              <button id="clear-console" type="button" class="secondary">Clear</button>
+              <button id="console-follow" type="button" class="secondary console-icon-button" aria-label="Pause console scrolling" title="Pause console scrolling">
+                <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                  <g data-console-icon="pause">
+                    <path d="M5.25 3v10M10.75 3v10"></path>
+                  </g>
+                  <g data-console-icon="end" hidden>
+                    <path d="M8 2.25v8.25M4.75 7.5 8 10.75 11.25 7.5M3 13.75h10"></path>
+                  </g>
+                </svg>
+              </button>
+            </div>
           </div>
-          <p class="console-description">Shows commands received through TCP, USB, and this Web UI together with textual controller responses. A command shown as sent is not proof that it was executed.</p>
+          <p class="console-description">Shows commands received through TCP, USB, and this Web UI together with controller responses. Pause freezes this view, not machine traffic. A command shown as sent is not proof that it was executed.</p>
           <div id="machine-console" class="machine-console" role="log" aria-live="polite" aria-relevant="additions">
             <p class="console-empty">Waiting for machine activity…</p>
           </div>
           <form id="mdi-form" class="mdi-form">
-            <label for="mdi-command">MDI command</label>
+            <label for="mdi-command">Command or MDI</label>
             <div class="mdi-input-row">
-              <input id="mdi-command" type="text" maxlength="128" autocomplete="off" spellcheck="false" placeholder="Enter one command, for example ?">
+              <input id="mdi-command" type="text" maxlength="128" autocomplete="off" spellcheck="false" placeholder="Enter one command, for example G0 X10 or ?">
               <button id="send-mdi" type="submit" disabled>Send</button>
             </div>
             <p id="mdi-status" class="mdi-status" role="status"></p>

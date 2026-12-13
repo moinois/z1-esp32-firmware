@@ -28,6 +28,10 @@ const mdiForm = document.querySelector('#mdi-form');
 const mdiCommand = document.querySelector('#mdi-command');
 const mdiSend = document.querySelector('#send-mdi');
 const mdiStatus = document.querySelector('#mdi-status');
+const consoleFilter = document.querySelector('#console-filter');
+const consoleFollowButton = document.querySelector('#console-follow');
+const consolePauseIcon = consoleFollowButton.querySelector('[data-console-icon="pause"]');
+const consoleEndIcon = consoleFollowButton.querySelector('[data-console-icon="end"]');
 const positionElements = Object.freeze({
   x: document.querySelector('#position-x'),
   y: document.querySelector('#position-y'),
@@ -59,8 +63,29 @@ let currentMachineConnected = false;
 let machineStatusRequestActive = false;
 let machineConsoleRequestActive = false;
 let machineConsoleSequence = 0;
+let machineConsolePaused = false;
 let unlockSequenceActive = false;
 let currentBootId = null;
+
+/** Restores one opaque per-tab identity used only to label Web console events. */
+function webConsoleSessionId() {
+  const storageKey = 'z1-web-console-session';
+  try {
+    const stored = window.sessionStorage.getItem(storageKey);
+    if (/^[A-Za-z0-9_-]{1,48}$/.test(stored ?? '')) return stored;
+  } catch {
+    // Continue with an in-memory identity when session storage is unavailable.
+  }
+  const generated = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 14)}`;
+  try {
+    window.sessionStorage.setItem(storageKey, generated);
+  } catch {
+    // The generated identity still remains valid for this page lifetime.
+  }
+  return generated;
+}
+
+const currentWebConsoleSession = webConsoleSessionId();
 
 const normalizeKey = key => key.trim().toUpperCase();
 
@@ -602,7 +627,7 @@ async function requestMachineIdentity() {
   const response = await fetch(api.machine, {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({action: 'identify'}),
+    body: JSON.stringify({action: 'identify', session_id: currentWebConsoleSession}),
   });
   if (!response.ok) throw new Error(await response.text());
 }
@@ -671,7 +696,20 @@ function consoleSourceDetails(event) {
   }
   if (event.source === 'usb') return 'USB client · fixed USB transport session';
   if (event.source === 'controller') return 'Controller response · broadcast to connected clients';
-  return 'Web UI command · HTTP has no persistent machine-protocol session';
+  const address = event.peer_address ? `IP ${event.peer_address}` : 'IP unavailable';
+  const session = event.session_id === currentWebConsoleSession
+    ? 'this browser tab'
+    : event.session_id ? `Web session ${event.session_id}` : 'unidentified Web session';
+  return `Web UI · ${address} · ${session}`;
+}
+
+function applyConsoleFilter(entry) {
+  entry.hidden = consoleFilter.value === 'current'
+    && entry.dataset.sessionId !== currentWebConsoleSession;
+}
+
+function applyConsoleFilterToDisplay() {
+  machineConsole.querySelectorAll('.console-entry').forEach(applyConsoleFilter);
 }
 
 /** Adds one cross-transport event without interpreting acceptance as execution. */
@@ -679,6 +717,11 @@ function appendMachineConsoleEvent(event) {
   const source = consoleSourcePresentation[event.source] ?? consoleSourcePresentation.controller;
   const entry = document.createElement('div');
   entry.className = `console-entry console-source-${event.source in consoleSourcePresentation ? event.source : 'controller'}`;
+  entry.dataset.sessionId = typeof event.session_id === 'string' ? event.session_id : '';
+  if (event.source === 'web' && entry.dataset.sessionId !== currentWebConsoleSession) {
+    entry.classList.add('console-other-web-session');
+  }
+  applyConsoleFilter(entry);
 
   const marker = document.createElement('span');
   marker.className = 'console-source-icon';
@@ -709,12 +752,11 @@ function appendMachineConsoleEvent(event) {
 
 /** Polls the ESP32's bounded, non-persistent machine activity history. */
 async function loadMachineConsole() {
-  if (machineConsoleRequestActive) return;
+  if (machineConsolePaused || machineConsoleRequestActive) return;
   machineConsoleRequestActive = true;
-  const shouldFollow = machineConsole.scrollHeight - machineConsole.scrollTop
-    <= machineConsole.clientHeight + 24;
   try {
     const result = await json(`${api.console}?after=${machineConsoleSequence}`);
+    if (machineConsolePaused) return;
     const events = Array.isArray(result.events) ? result.events : [];
     if (events.length > 0 && machineConsole.querySelector('.console-empty')) {
       machineConsole.replaceChildren();
@@ -723,7 +765,7 @@ async function loadMachineConsole() {
     const latest = Number(result.latest_sequence);
     if (Number.isFinite(latest)) machineConsoleSequence = Math.max(machineConsoleSequence, latest);
     while (machineConsole.children.length > 120) machineConsole.firstElementChild?.remove();
-    if (shouldFollow && events.length > 0) machineConsole.scrollTop = machineConsole.scrollHeight;
+    if (events.length > 0) machineConsole.scrollTop = machineConsole.scrollHeight;
   } catch {
     if (machineConsole.querySelector('.console-empty')) {
       machineConsole.querySelector('.console-empty').textContent = 'Machine activity is temporarily unavailable.';
@@ -733,11 +775,30 @@ async function loadMachineConsole() {
   }
 }
 
-function updateMdiAvailability() {
-  mdiSend.disabled = !currentMachineConnected || mdiCommand.value.trim().length === 0;
+function setMachineConsolePaused(paused) {
+  machineConsolePaused = paused;
+  consolePauseIcon.hidden = paused;
+  consoleEndIcon.hidden = !paused;
+  const description = paused
+    ? 'Go to the latest console entry and resume scrolling'
+    : 'Pause console scrolling';
+  consoleFollowButton.setAttribute('aria-label', description);
+  consoleFollowButton.title = description;
+  consoleFollowButton.classList.toggle('is-paused', paused);
+  if (!paused) {
+    machineConsole.scrollTop = machineConsole.scrollHeight;
+    loadMachineConsole();
+  }
 }
 
-/** Sends one explicit line to controller output capacity; acceptance is not execution. */
+function updateMdiAvailability() {
+  const command = mdiCommand.value.trim();
+  const localCommand = ['?', 'version', 'diagnose'].includes(command);
+  mdiSend.disabled = command.length === 0
+    || (!currentMachineConnected && !localCommand);
+}
+
+/** Sends one line through protocol-aware ESP32 or controller routing. */
 async function sendMdiCommand() {
   const command = mdiCommand.value;
   mdiStatus.textContent = 'Sending command…';
@@ -746,12 +807,15 @@ async function sendMdiCommand() {
     const response = await fetch(api.console, {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({command}),
+      body: JSON.stringify({command, session_id: currentWebConsoleSession}),
     });
     const body = await response.text();
     if (!response.ok) throw new Error(body || `HTTP ${response.status}`);
+    const result = JSON.parse(body);
     mdiCommand.value = '';
-    mdiStatus.textContent = 'Command accepted for controller output';
+    mdiStatus.textContent = result.route === 'esp32'
+      ? 'Command handled by the ESP32'
+      : 'Command accepted for controller output';
     await loadMachineConsole();
   } catch (error) {
     mdiStatus.textContent = `Command rejected: ${error.message}`;
@@ -769,7 +833,7 @@ async function sendMachineControl(request, pendingMessage, acceptedMessage) {
     const response = await fetch(api.machine, {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(request),
+      body: JSON.stringify({...request, session_id: currentWebConsoleSession}),
     });
     const body = await response.text();
     if (!response.ok) throw new Error(body || `HTTP ${response.status}`);
@@ -778,7 +842,7 @@ async function sendMachineControl(request, pendingMessage, acceptedMessage) {
   } catch (error) {
     controlStatus.textContent = `Command rejected: ${error.message}`;
   } finally {
-    await loadMachineStatus();
+    await Promise.all([loadMachineStatus(), loadMachineConsole()]);
   }
   return accepted;
 }
@@ -999,6 +1063,10 @@ document.querySelector('#clear-console').addEventListener('click', () => {
   emptyMessage.className = 'console-empty';
   emptyMessage.textContent = 'Display cleared. Waiting for new machine activity…';
   machineConsole.append(emptyMessage);
+});
+consoleFilter.addEventListener('change', applyConsoleFilterToDisplay);
+consoleFollowButton.addEventListener('click', () => {
+  setMachineConsolePaused(!machineConsolePaused);
 });
 
 document.querySelector('#table-view-button').addEventListener('click', () => switchSettingsView('table'));

@@ -71,9 +71,15 @@ class WebUiSourceTests(unittest.TestCase):
             ["Y", "X", "X", "Y", "Z", "Z", "A", "A"],
         )
         self.assertTrue(self.document.with_attribute("id", "jog-step"))
+        jog_options = self.html.split('<select id="jog-step"', 1)[1].split(
+            "</select>", 1
+        )[0]
+        jog_document = _Document()
+        jog_document.feed(jog_options)
+        jog_document.close()
         option_values = [
             attributes.get("value")
-            for tag, attributes in self.document.elements
+            for tag, attributes in jog_document.elements
             if tag == "option"
         ]
         self.assertEqual(option_values, ["0.01", "0.1", "1", "5", "10"])
@@ -105,11 +111,25 @@ class WebUiSourceTests(unittest.TestCase):
         mdi = self.document.with_attribute("id", "mdi-command")[0]
         self.assertEqual(mdi["maxlength"], "128")
         self.assertTrue(self.document.with_attribute("id", "send-mdi"))
+        self.assertTrue(self.document.with_attribute("id", "console-filter"))
+        self.assertTrue(self.document.with_attribute("id", "console-follow"))
         self.assertIn("console: '/api/console'", self.javascript)
         self.assertIn("?after=${machineConsoleSequence}", self.javascript)
-        self.assertIn("body: JSON.stringify({command})", self.javascript)
+        self.assertIn(
+            "body: JSON.stringify({command, session_id: currentWebConsoleSession})",
+            self.javascript,
+        )
+        self.assertIn("window.sessionStorage.getItem(storageKey)", self.javascript)
+        self.assertIn("entry.dataset.sessionId", self.javascript)
+        self.assertIn("consoleFilter.value === 'current'", self.javascript)
+        self.assertIn("if (machineConsolePaused) return", self.javascript)
+        self.assertIn("['?', 'version', 'diagnose'].includes(command)", self.javascript)
+        self.assertIn("setMachineConsolePaused(!machineConsolePaused)", self.javascript)
+        self.assertIn("data-console-icon=\"pause\"", self.html)
+        self.assertIn("data-console-icon=\"end\"", self.html)
         self.assertIn("window.setInterval(loadMachineConsole, 750)", self.javascript)
         self.assertIn("event.peer_address", self.javascript)
+        self.assertIn("event.session_id", self.javascript)
         self.assertIn("connection slot ${Number(event.slot) + 1}", self.javascript)
         self.assertIn("session ${event.generation}", self.javascript)
         self.assertIn("marker.title = consoleSourceDetails(event)", self.javascript)
@@ -121,13 +141,18 @@ class WebUiSourceTests(unittest.TestCase):
             ".console-entry:not(.console-source-web)", self.css
         )
         self.assertIn(".console-source-web", self.css)
+        self.assertIn(".console-icon-button.is-paused", self.css)
+        self.assertIn("Pause freezes this view, not machine traffic", self.html)
         self.assertIn("not proof that it was executed", self.html)
 
     def test_machine_identity_updates_from_the_controller_model(self) -> None:
         self.assertTrue(self.document.with_attribute("id", "machine-model"))
         self.assertIn("machine.model_name", self.javascript)
         self.assertIn("document.title = `${machine.model_name} configuration`", self.javascript)
-        self.assertIn("{action: 'identify'}", self.javascript)
+        self.assertIn(
+            "{action: 'identify', session_id: currentWebConsoleSession}",
+            self.javascript,
+        )
         self.assertIn("requestMachineIdentity()", self.javascript)
 
     def test_alarm_unlock_requires_a_choice_and_idle_before_safe_z(self) -> None:

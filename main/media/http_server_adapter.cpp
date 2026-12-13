@@ -4,6 +4,7 @@
 #include "z1_firmware_version_config.hpp"
 
 #include "usb_device_adapter.hpp"
+#include "tcp_control_adapter.hpp"
 #include "controller_command_loop.hpp"
 #include "runtime_status_adapter.hpp"
 #include "machine_console_adapter.hpp"
@@ -83,7 +84,8 @@ constexpr std::size_t maximum_configuration_request_size = 1024U;
 constexpr std::size_t maximum_raw_configuration_request_size = 64U * 1024U;
 constexpr std::size_t maximum_configuration_key_size = 63U;
 constexpr std::size_t maximum_configuration_value_size = 255U;
-constexpr std::size_t maximum_machine_control_request_size = 192U;
+constexpr std::size_t maximum_machine_control_request_size = 320U;
+constexpr std::size_t maximum_web_session_id_size = 48U;
 constexpr std::uint32_t live_stream_task_stack_size = 4096U;
 constexpr UBaseType_t live_stream_task_priority = 4U;
 constexpr std::uint32_t live_arbiter_task_stack_size = 4096U;
@@ -916,6 +918,45 @@ bool machine_request_is_json(httpd_req_t* request) {
             actual[expected.size()] == ';');
 }
 
+bool valid_web_session_character(char value) {
+    return (value >= 'a' && value <= 'z') ||
+           (value >= 'A' && value <= 'Z') ||
+           (value >= '0' && value <= '9') || value == '-' || value == '_';
+}
+
+// Accepts an optional opaque browser-tab identity without trusting it as auth.
+bool parse_web_session_id(cJSON* root, std::string& session_id) {
+    cJSON* item =
+        root == nullptr
+            ? nullptr
+            : cJSON_GetObjectItemCaseSensitive(root, "session_id");
+    if (item == nullptr) return true;
+    if (!cJSON_IsString(item) || item->valuestring == nullptr) return false;
+    const std::string_view value(item->valuestring);
+    if (value.empty() || value.size() > maximum_web_session_id_size ||
+        !std::all_of(value.begin(), value.end(), valid_web_session_character)) {
+        return false;
+    }
+    session_id.assign(value);
+    return true;
+}
+
+std::string web_peer_address(httpd_req_t* request) {
+    sockaddr_in peer{};
+    socklen_t length = sizeof(peer);
+    if (getpeername(httpd_req_to_sockfd(request),
+                    reinterpret_cast<sockaddr*>(&peer), &length) != 0 ||
+        peer.sin_family != AF_INET) {
+        return {};
+    }
+    std::array<char, INET_ADDRSTRLEN> address{};
+    if (inet_ntop(AF_INET, &peer.sin_addr, address.data(), address.size()) ==
+        nullptr) {
+        return {};
+    }
+    return address.data();
+}
+
 bool machine_control_transfer_active() {
     return controller_firmware_transfer_active() ||
            controller_configuration_transfer_active() ||
@@ -954,6 +995,12 @@ esp_err_t machine_post_handler(httpd_req_t* request) {
         cJSON_Delete(root);
         httpd_resp_set_status(request, "400 Bad Request");
         return httpd_resp_sendstr(request, "Invalid machine control action");
+    }
+    std::string web_session_id;
+    if (!parse_web_session_id(root, web_session_id)) {
+        cJSON_Delete(root);
+        httpd_resp_set_status(request, "400 Bad Request");
+        return httpd_resp_sendstr(request, "Invalid Web session identifier");
     }
 
     std::optional<firmware::core::Frame> frame;
@@ -1060,7 +1107,8 @@ esp_err_t machine_post_handler(httpd_req_t* request) {
         httpd_resp_set_status(request, "503 Service Unavailable");
         return httpd_resp_sendstr(request, "Controller command queue unavailable");
     }
-    observe_web_machine_command(*frame);
+    observe_web_machine_command(*frame, web_session_id,
+                                web_peer_address(request));
     httpd_resp_set_type(request, "application/json");
     return httpd_resp_sendstr(request, "{\"status\":\"accepted\"}");
 }
@@ -1130,6 +1178,8 @@ esp_err_t machine_console_get_handler(httpd_req_t* request) {
                 cJSON_AddNumberToObject(item, "generation", event.generation) != nullptr &&
                 cJSON_AddStringToObject(item, "peer_address",
                                         event.peer_address.c_str()) != nullptr &&
+                cJSON_AddStringToObject(item, "session_id",
+                                        event.session_id.c_str()) != nullptr &&
                 cJSON_AddStringToObject(item, "type", type) != nullptr &&
                 cJSON_AddStringToObject(item, "text", event.text.c_str()) != nullptr &&
                 cJSON_AddBoolToObject(item, "truncated", event.truncated) != nullptr;
@@ -1159,13 +1209,13 @@ esp_err_t machine_console_get_handler(httpd_req_t* request) {
 esp_err_t machine_console_post_handler(httpd_req_t* request) {
     if (!machine_request_is_json(request)) {
         httpd_resp_set_status(request, "415 Unsupported Media Type");
-        return httpd_resp_sendstr(request, "MDI requires application/json");
+        return httpd_resp_sendstr(request, "Machine command requires application/json");
     }
     if (request->content_len <= 0 ||
         request->content_len >
             static_cast<int>(maximum_machine_control_request_size)) {
         httpd_resp_set_status(request, "413 Payload Too Large");
-        return httpd_resp_sendstr(request, "MDI request is too large");
+        return httpd_resp_sendstr(request, "Machine command request is too large");
     }
     std::vector<char> body(static_cast<std::size_t>(request->content_len));
     std::size_t received = 0U;
@@ -1174,7 +1224,7 @@ esp_err_t machine_console_post_handler(httpd_req_t* request) {
             request, body.data() + received, body.size() - received);
         if (count <= 0) {
             httpd_resp_set_status(request, "400 Bad Request");
-            return httpd_resp_sendstr(request, "Incomplete MDI request");
+            return httpd_resp_sendstr(request, "Incomplete machine command request");
         }
         received += static_cast<std::size_t>(count);
     }
@@ -1182,33 +1232,89 @@ esp_err_t machine_console_post_handler(httpd_req_t* request) {
     cJSON* command = root == nullptr
                          ? nullptr
                          : cJSON_GetObjectItemCaseSensitive(root, "command");
-    const auto frame = cJSON_IsString(command) && command->valuestring != nullptr
-                           ? firmware::application::make_machine_mdi_frame(
-                                 command->valuestring)
-                           : std::nullopt;
+    std::string web_session_id;
+    const bool valid_session = parse_web_session_id(root, web_session_id);
+    const auto web_command =
+        cJSON_IsString(command) && command->valuestring != nullptr
+            ? firmware::application::make_machine_console_command(
+                  command->valuestring)
+            : std::nullopt;
     cJSON_Delete(root);
-    if (!frame.has_value()) {
+    if (!valid_session) {
+        httpd_resp_set_status(request, "400 Bad Request");
+        return httpd_resp_sendstr(request, "Invalid Web session identifier");
+    }
+    if (!web_command.has_value()) {
         httpd_resp_set_status(request, "400 Bad Request");
         return httpd_resp_sendstr(
-            request, "MDI command must be one nonempty line of at most 128 bytes");
+            request,
+            "Machine command must be one nonempty line of at most 128 bytes");
     }
-    if (!observed_machine_state().first) {
+    if (web_command->route ==
+        firmware::application::MachineConsoleCommandRoute::unsupported_local) {
+        httpd_resp_set_status(request, "422 Unprocessable Entity");
+        return httpd_resp_sendstr(
+            request,
+            "This ESP32-local command is not available through the Web console");
+    }
+    const bool controller_route =
+        web_command->route ==
+        firmware::application::MachineConsoleCommandRoute::controller;
+    if (controller_route && !observed_machine_state().first) {
         httpd_resp_set_status(request, "409 Conflict");
         return httpd_resp_sendstr(
-            request, "MDI requires an observed controller connection");
+            request,
+            "Controller command requires an observed controller connection");
     }
-    if (machine_control_transfer_active()) {
+    if (controller_route && machine_control_transfer_active()) {
         httpd_resp_set_status(request, "409 Conflict");
         return httpd_resp_sendstr(
-            request, "MDI is unavailable during controller transfer");
+            request, "Controller commands are unavailable during controller transfer");
     }
-    if (!enqueue_generated_controller_frame(*frame)) {
-        httpd_resp_set_status(request, "503 Service Unavailable");
-        return httpd_resp_sendstr(request, "Controller command queue unavailable");
+    const std::string peer_address = web_peer_address(request);
+    if (controller_route) {
+        if (!enqueue_generated_controller_frame(web_command->frame)) {
+            httpd_resp_set_status(request, "503 Service Unavailable");
+            return httpd_resp_sendstr(request,
+                                      "Controller command queue unavailable");
+        }
+        observe_web_machine_command(web_command->frame, web_session_id,
+                                    peer_address);
+        httpd_resp_set_type(request, "application/json");
+        return httpd_resp_sendstr(
+            request, "{\"status\":\"accepted\",\"route\":\"controller\"}");
     }
-    observe_web_machine_command(*frame);
+
+    std::optional<firmware::core::Frame> response;
+    if (web_command->route ==
+        firmware::application::MachineConsoleCommandRoute::local_status) {
+        RuntimeStatusAdapter status_sources(shared_host_router());
+        firmware::application::AggregatedStatusService status_service(
+            status_sources);
+        response = shared_controller_snapshots().status_reply(
+            status_service.extension());
+    } else if (web_command->route ==
+               firmware::application::MachineConsoleCommandRoute::local_diagnostic) {
+        RuntimeStatusAdapter status_sources(shared_host_router());
+        response = shared_controller_snapshots().diagnostic_reply(
+            firmware::application::AggregatedStatusService(status_sources)
+                .diagnostic_rssi());
+    } else if (web_command->route ==
+               firmware::application::MachineConsoleCommandRoute::local_version) {
+        response = shared_controller_snapshots().version_reply(
+            firmware::core::version::community);
+    }
+    if (!response.has_value()) {
+        httpd_resp_set_status(request, "409 Conflict");
+        return httpd_resp_sendstr(
+            request, "The requested controller snapshot is not available");
+    }
+    observe_web_machine_command(web_command->frame, web_session_id,
+                                peer_address);
+    observe_web_machine_response(*response, web_session_id, peer_address);
     httpd_resp_set_type(request, "application/json");
-    return httpd_resp_sendstr(request, "{\"status\":\"accepted\"}");
+    return httpd_resp_sendstr(
+        request, "{\"status\":\"accepted\",\"route\":\"esp32\"}");
 }
 
 // Reports whether a configuration field is safe to serialize as one line.

@@ -18,11 +18,11 @@ TEST_CASE(machine_console_retains_commands_before_routing_and_filters_by_sequenc
     firmware::application::MachineConsoleHistory history;
     history.observe(firmware::application::MachineConsoleSource::tcp,
                     firmware::application::MachineConsoleDirection::request,
-                    2U, 17U, "192.168.8.25",
+                    2U, 17U, "192.168.8.25", {},
                     {firmware::core::protocol::single_command, {'?'}}, 10U);
     history.observe(firmware::application::MachineConsoleSource::controller,
                     firmware::application::MachineConsoleDirection::response,
-                    0U, 0U, {}, {firmware::core::protocol::console_message,
+                    0U, 0U, {}, {}, {firmware::core::protocol::console_message,
                          {'o', 'k', '\n'}}, 11U);
 
     const auto all = history.events_after(0U);
@@ -44,7 +44,7 @@ TEST_CASE(machine_console_is_bounded_and_escapes_binary_payload_bytes) {
          index < firmware::application::machine_console_capacity + 3U; ++index) {
         history.observe(firmware::application::MachineConsoleSource::usb,
                         firmware::application::MachineConsoleDirection::request,
-                        0U, 0U, {}, {firmware::core::protocol::general_command,
+                        0U, 0U, {}, {}, {firmware::core::protocol::general_command,
                              {0x00U, 0x1fU, 'A'}}, index);
     }
 
@@ -61,24 +61,64 @@ TEST_CASE(machine_console_truncates_retained_text_without_unbounded_growth) {
     history.observe(
         firmware::application::MachineConsoleSource::web,
         firmware::application::MachineConsoleDirection::request, 0U, 0U, {},
+        "web-session-1",
         {firmware::core::protocol::general_command,
          {long_command.begin(), long_command.end()}},
         1U);
 
     const auto event = history.events_after(0U).front();
     REQUIRE(event.truncated);
+    REQUIRE_EQ(event.session_id, std::string("web-session-1"));
     REQUIRE_EQ(event.text.size(),
                firmware::application::machine_console_payload_limit);
 }
 
-TEST_CASE(machine_mdi_builds_one_bounded_general_command_line) {
-    const auto frame = firmware::application::make_machine_mdi_frame("G0 X10");
-    REQUIRE(frame.has_value());
-    REQUIRE_EQ(frame->type, firmware::core::protocol::general_command);
-    REQUIRE_EQ(text(frame->payload), std::string("G0 X10"));
-    REQUIRE(!firmware::application::make_machine_mdi_frame("").has_value());
-    REQUIRE(!firmware::application::make_machine_mdi_frame("G0 X1\nG0 X2").has_value());
-    REQUIRE(!firmware::application::make_machine_mdi_frame(
+TEST_CASE(machine_console_commands_preserve_controller_and_status_protocols) {
+    const auto gcode =
+        firmware::application::make_machine_console_command("G0 X10");
+    REQUIRE(gcode.has_value());
+    REQUIRE_EQ(gcode->frame.type, firmware::core::protocol::general_command);
+    REQUIRE_EQ(text(gcode->frame.payload), std::string("G0 X10"));
+    REQUIRE_EQ(gcode->route,
+               firmware::application::MachineConsoleCommandRoute::controller);
+
+    const auto status =
+        firmware::application::make_machine_console_command("?");
+    REQUIRE(status.has_value());
+    REQUIRE_EQ(status->frame.type, firmware::core::protocol::single_command);
+    REQUIRE_EQ(status->route,
+               firmware::application::MachineConsoleCommandRoute::local_status);
+}
+
+TEST_CASE(machine_console_commands_identify_supported_local_responses) {
+    const auto version =
+        firmware::application::make_machine_console_command("version");
+    const auto diagnostic =
+        firmware::application::make_machine_console_command("diagnose");
+    const auto filesystem =
+        firmware::application::make_machine_console_command("ls /sd");
+    const auto playback =
+        firmware::application::make_machine_console_command("play /sd/test.nc");
+    REQUIRE(version.has_value());
+    REQUIRE(diagnostic.has_value());
+    REQUIRE(filesystem.has_value());
+    REQUIRE(playback.has_value());
+    REQUIRE_EQ(version->route,
+               firmware::application::MachineConsoleCommandRoute::local_version);
+    REQUIRE_EQ(diagnostic->route,
+               firmware::application::MachineConsoleCommandRoute::local_diagnostic);
+    REQUIRE_EQ(filesystem->route,
+               firmware::application::MachineConsoleCommandRoute::unsupported_local);
+    REQUIRE_EQ(playback->route,
+               firmware::application::MachineConsoleCommandRoute::unsupported_local);
+}
+
+TEST_CASE(machine_console_commands_require_one_bounded_line) {
+    REQUIRE(!firmware::application::make_machine_console_command("").has_value());
+    REQUIRE(!firmware::application::make_machine_console_command(
+                 "G0 X1\nG0 X2")
+                 .has_value());
+    REQUIRE(!firmware::application::make_machine_console_command(
         std::string(firmware::application::machine_mdi_command_limit + 1U, 'G'))
                  .has_value());
 }
