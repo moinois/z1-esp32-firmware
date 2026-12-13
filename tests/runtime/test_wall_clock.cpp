@@ -92,7 +92,8 @@ TEST_CASE(run_021_invalid_time_arguments_are_ignored_without_reply) {
     WallClockService clock(port);
 
     for (const std::string_view command :
-         {"time ", "time 0", "time -1", "time 12x",
+         {"time ", "time 0", "time -1", "time 12x", "time 1 ",
+          "time 1\t", "time 1\n", "time 1\r", "time 1\f", "time 1\v",
           "time 9223372036854775808", "timer 12"}) {
         clock.handle(command);
     }
@@ -102,20 +103,31 @@ TEST_CASE(run_021_invalid_time_arguments_are_ignored_without_reply) {
     REQUIRE(port.logs.empty());
 }
 
-TEST_CASE(run_021_positive_decimal_accepts_an_explicit_plus_sign) {
+TEST_CASE(run_021_positive_decimal_accepts_leading_whitespace_and_plus_sign) {
     FakeWallClockPort port;
     WallClockService clock(port);
 
-    clock.handle("time +1");
+    clock.handle("time \t\n\r\f\v+1");
 
     REQUIRE_EQ(port.set_seconds, std::vector<std::int64_t>({1}));
+}
+
+TEST_CASE(run_021_embedded_nul_ends_conversion_and_ignores_later_bytes) {
+    FakeWallClockPort port;
+    WallClockService clock(port);
+    const std::string command("time 42\0ignored",
+                              sizeof("time 42\0ignored") - 1U);
+
+    clock.handle(command);
+
+    REQUIRE_EQ(port.set_seconds, std::vector<std::int64_t>({42}));
 }
 
 TEST_CASE(run_021_to_023_valid_time_sets_zero_microseconds_then_records_boot) {
     FakeWallClockPort port;
     WallClockService clock(port);
 
-    clock.handle("time  9223372036854775807 \r\n");
+    clock.handle("time  9223372036854775807");
 
     REQUIRE_EQ(port.set_seconds,
                std::vector<std::int64_t>({9223372036854775807LL}));

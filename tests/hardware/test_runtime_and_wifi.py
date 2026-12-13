@@ -13,6 +13,10 @@ import urllib.request
 
 import pytest
 
+from tests.hardware.hil_file_transfer import (
+    download_file,
+    temporary_file_replacement,
+)
 from tests.hardware.hil_protocol import (
     GENERAL_COMMAND,
     SINGLE_COMMAND,
@@ -156,6 +160,101 @@ def test_runtime_and_serial_reads(protocol_client, hil_evidence) -> None:
             runtimes[1][1] - runtimes[0][1],
         ],
         "first_boot_states": timestamps,
+    })
+
+
+@pytest.mark.hardware
+@pytest.mark.mutating
+@pytest.mark.sd
+@pytest.mark.requirement("RUN-021")
+@pytest.mark.requirement("RUN-022")
+@pytest.mark.requirement("RUN-023")
+def test_wall_clock_set_is_silent_and_logs_exact_marker(
+    protocol_client, sd_fixture, hil_evidence
+) -> None:
+    """Sets the target to current host time and observes its required effects."""
+
+    assert os.environ["Z1_ALLOW_MUTATION"] == "1"
+    runtime_before = _runtime_response(
+        protocol_client.exchange(GENERAL_COMMAND, b"sys-time", 4.0),
+        _RUNTIME_RESPONSE,
+    )
+    before_match = _RUNTIME_RESPONSE.fullmatch(runtime_before)
+    assert before_match, runtime_before
+    requested = int(time.time())
+    marker = f"Time set successfully: {requested} (".encode("ascii")
+
+    with temporary_file_replacement(
+        protocol_client, "/sd/serial.log", b"\n"
+    ):
+        set_frames = protocol_client.exchange(
+            GENERAL_COMMAND,
+            f"time {requested}".encode("ascii"),
+            1.0,
+        )
+        assert not any(frame.frame_type == 0x90 for frame in set_frames), [
+            (hex(frame.frame_type), frame.payload) for frame in set_frames
+        ]
+
+        clock = _runtime_response(
+            protocol_client.exchange(GENERAL_COMMAND, b"time", 4.0),
+            _CLOCK_RESPONSE,
+        )
+        clock_match = _CLOCK_RESPONSE.fullmatch(clock)
+        assert clock_match, clock
+        observed = int(clock_match.group(1))
+        assert requested <= observed <= requested + 5
+
+        deadline = time.monotonic() + 8.0
+        records = b""
+        while time.monotonic() < deadline:
+            time.sleep(0.25)
+            records = download_file(
+                protocol_client, "/sd/serial.log", verify_md5=False
+            )
+            if marker in records:
+                break
+        assert b"APP_FILE" in records
+        assert marker in records
+
+    runtime_after = _runtime_response(
+        protocol_client.exchange(GENERAL_COMMAND, b"sys-time", 4.0),
+        _RUNTIME_RESPONSE,
+    )
+    after_match = _RUNTIME_RESPONSE.fullmatch(runtime_after)
+    assert after_match, runtime_after
+    first_boot_before = before_match.group(1)
+    first_boot_after = after_match.group(1)
+    first_boot_deadline = time.monotonic() + 5.0
+    while (
+        first_boot_before == b"null"
+        and first_boot_after == b"null"
+        and time.monotonic() < first_boot_deadline
+    ):
+        time.sleep(0.1)
+        runtime_after = _runtime_response(
+            protocol_client.exchange(GENERAL_COMMAND, b"sys-time", 4.0),
+            _RUNTIME_RESPONSE,
+        )
+        after_match = _RUNTIME_RESPONSE.fullmatch(runtime_after)
+        assert after_match, runtime_after
+        first_boot_after = after_match.group(1)
+    if first_boot_before != b"null":
+        assert first_boot_after == first_boot_before
+    else:
+        assert first_boot_after not in {b"null", b"invalid"}
+
+    hil_evidence({
+        "operation": "wall-clock-set-and-diagnostic",
+        "requested_unix_seconds": requested,
+        "observed_unix_seconds": observed,
+        "first_boot_before": (
+            "missing" if first_boot_before == b"null" else "present"
+        ),
+        "first_boot_after": (
+            "missing" if first_boot_after == b"null" else "present"
+        ),
+        "diagnostic_tag": "APP_FILE",
     })
 
 

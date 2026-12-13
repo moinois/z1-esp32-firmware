@@ -22,19 +22,17 @@ bool ascii_whitespace(char character) {
            character == '\r' || character == '\f' || character == '\v';
 }
 
-// Trims accepted ASCII whitespace from both ends without allocating.
-std::string_view trim_ascii_whitespace(std::string_view text) {
+// Removes only the leading whitespace accepted by C-locale integer parsing.
+std::string_view trim_leading_ascii_whitespace(std::string_view text) {
     while (!text.empty() && ascii_whitespace(text.front())) {
         text.remove_prefix(1U);
-    }
-    while (!text.empty() && ascii_whitespace(text.back())) {
-        text.remove_suffix(1U);
     }
     return text;
 }
 
 // Parses a complete positive signed-64-bit decimal, including optional plus.
 std::optional<std::int64_t> parse_positive_seconds(std::string_view text) {
+    text = text.substr(0U, text.find('\0'));
     if (!text.empty() && text.front() == '+') {
         text.remove_prefix(1U);
     }
@@ -67,7 +65,7 @@ void WallClockService::handle(std::string_view command) {
         return;
     }
     const auto seconds = parse_positive_seconds(
-        trim_ascii_whitespace(command.substr(time_prefix.size())));
+        trim_leading_ascii_whitespace(command.substr(time_prefix.size())));
     if (seconds.has_value()) {
         set_time(*seconds);
     }
