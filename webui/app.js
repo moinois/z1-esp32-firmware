@@ -17,6 +17,13 @@ const controlStatus = document.querySelector('#control-status');
 const jogButtons = [...document.querySelectorAll('.jog-button')];
 const unlockButton = document.querySelector('#unlock-machine');
 const unlockDialog = document.querySelector('#unlock-dialog');
+const coordinateSystemElement = document.querySelector('#coordinate-system');
+const positionElements = Object.freeze({
+  x: document.querySelector('#position-x'),
+  y: document.querySelector('#position-y'),
+  z: document.querySelector('#position-z'),
+  a: document.querySelector('#position-a'),
+});
 const api = Object.freeze({
   firmwareInfo: '/api/firmware/info',
   machine: '/api/machine',
@@ -520,6 +527,13 @@ async function loadDeviceDetails() {
   }
 }
 
+/** Formats controller coordinates at the same precision used by status frames. */
+function formatPosition(value) {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return '—';
+  return (Math.abs(numeric) < 0.00005 ? 0 : numeric).toFixed(4);
+}
+
 /** Applies one server-authoritative controller state to both control surfaces. */
 function applyMachineStatus(machine) {
   const connected = machine?.connected === true;
@@ -534,6 +548,15 @@ function applyMachineStatus(machine) {
   const unlockAvailable = connected && machine.unlock_available === true;
   unlockButton.hidden = !unlockAvailable;
   unlockButton.disabled = !unlockAvailable || unlockSequenceActive;
+  const workPosition = connected && machine?.work_position && typeof machine.work_position === 'object'
+    ? machine.work_position
+    : {};
+  for (const [axis, element] of Object.entries(positionElements)) {
+    element.textContent = formatPosition(workPosition[axis]);
+  }
+  coordinateSystemElement.textContent = connected && typeof machine.coordinate_system === 'string'
+    ? machine.coordinate_system
+    : '—';
   renderDeviceStatus();
 }
 

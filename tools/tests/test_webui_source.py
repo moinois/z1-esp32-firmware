@@ -74,6 +74,12 @@ class WebUiSourceTests(unittest.TestCase):
         emergency = self.document.with_attribute("id", "emergency-stop")[0]
         self.assertIn("emergency-stop", emergency["class"])
         self.assertTrue(self.document.with_attribute("id", "machine-state"))
+        for axis in ("x", "y", "z", "a"):
+            self.assertTrue(self.document.with_attribute("id", f"position-{axis}"))
+        self.assertTrue(self.document.with_attribute("id", "coordinate-system"))
+        self.assertIn("machine.work_position", self.javascript)
+        self.assertIn("machine.coordinate_system", self.javascript)
+        self.assertIn("formatPosition", self.javascript)
         self.assertIn("machine: '/api/machine'", self.javascript)
         self.assertIn("window.setInterval(loadMachineStatus, 1000)", self.javascript)
         self.assertIn("machine.jog_available === true", self.javascript)

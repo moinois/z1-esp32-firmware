@@ -33,6 +33,24 @@
             <button id="unlock-machine" type="button" class="unlock-machine" hidden>Unlock machine</button>
           </div>
         </div>
+        <div class="position-panel" aria-live="polite">
+          <div class="position-heading">
+            <div>
+              <span class="machine-state-label">Position</span>
+              <strong>Work coordinates</strong>
+            </div>
+            <div class="coordinate-system">
+              <span class="machine-state-label">Coordinate system</span>
+              <strong id="coordinate-system">—</strong>
+            </div>
+          </div>
+          <dl class="position-grid">
+            <div><dt>X</dt><dd><span id="position-x">—</span><small>mm</small></dd></div>
+            <div><dt>Y</dt><dd><span id="position-y">—</span><small>mm</small></dd></div>
+            <div><dt>Z</dt><dd><span id="position-z">—</span><small>mm</small></dd></div>
+            <div><dt>A</dt><dd><span id="position-a">—</span><small>°</small></dd></div>
+          </dl>
+        </div>
         <div class="control-layout">
           <div class="xy-pad" aria-label="X and Y axis jog controls">
             <button type="button" class="jog-button y-positive" data-axis="Y" data-direction="1" aria-label="Jog Y positive">Y+</button>

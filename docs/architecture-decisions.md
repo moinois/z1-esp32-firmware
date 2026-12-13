@@ -578,7 +578,15 @@ data contributes to the XOR checksum, then the checksum is read from the final
 byte of the next 16-byte-aligned block. Padding between the final segment and
 that byte is not mistaken for the checksum.
 
-Settings are the default tab. A separate firmware/Web UI tab uploads an ESP32
+Control is the default tab. It shows the latest controller state, work-position
+X/Y/Z/A values, and the active work coordinate system decoded from the
+controller's `WPos` and `G` status fields. Point-jog controls remain disabled
+unless a real retained controller snapshot reports `Idle`; emergency stop is
+always available. An `Alarm` snapshot exposes an explicit unlock choice, with
+the optional safe-Z command admitted only after a later `Idle` snapshot.
+
+A separate settings tab contains both structured and raw editors. A separate
+firmware/Web UI tab uploads an ESP32
 application image to `/update` or the matching-partition-table `spiffs.bin` to
 `/updateffs`. Both actions show transfer progress and require explicit browser
 confirmation because a successful update restarts the ESP32.

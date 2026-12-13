@@ -39,12 +39,12 @@
 #include "application/playback/preview_playback.hpp"
 #include "application/playback/preview_frame_step.hpp"
 #include "core/media/preview_path_policy.hpp"
+#include "core/protocol/status.hpp"
 #include "core/protocol/text.hpp"
 #include "core/media/avi_preview.hpp"
 #include "core/web/multipart_extractor.hpp"
 #include "core/web/multipart_policy.hpp"
 #include "core/connectivity/wifi_statistics.hpp"
-#include "core/network/discovery_policy.hpp"
 #include "core/configuration/configuration_syntax.hpp"
 #include "application/update/direct_application_update.hpp"
 #include "application/update/direct_web_volume_update.hpp"
@@ -58,6 +58,7 @@
 #include <lwip/sockets.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <new>
 #include <cstdio>
@@ -790,26 +791,65 @@ esp_err_t wifi_diagnostics_handler(httpd_req_t* request) {
     return httpd_resp_send(request, payload.data(), payload.size());
 }
 
-// Returns the first real controller state without exposing the synthetic host fallback.
-std::pair<bool, std::string> observed_machine_state() {
+struct ObservedMachineStatus {
+    bool connected = false;
+    firmware::core::ControllerStatus status;
+};
+
+// Returns the first real controller status without exposing the synthetic host fallback.
+ObservedMachineStatus observed_machine_status() {
     const auto status = shared_controller_snapshots().latest_observed_status();
-    if (!status.has_value()) return {false, "Unavailable"};
+    if (!status.has_value()) {
+        firmware::core::ControllerStatus unavailable;
+        unavailable.state = "Unavailable";
+        return {false, std::move(unavailable)};
+    }
     const std::string_view text(
         reinterpret_cast<const char*>(status->data()), status->size());
-    return {true, firmware::core::discovery_machine_state(text)};
+    return {true, firmware::core::parse_controller_status(text)};
+}
+
+std::pair<bool, std::string> observed_machine_state() {
+    auto observed = observed_machine_status();
+    return {observed.connected, std::move(observed.status.state)};
+}
+
+bool add_position(cJSON* root, const char* name,
+                  const std::optional<std::array<double, 4U>>& position) {
+    if (!position.has_value()) {
+        return cJSON_AddNullToObject(root, name) != nullptr;
+    }
+    cJSON* coordinates = cJSON_AddObjectToObject(root, name);
+    constexpr std::array<const char*, 4U> axes{"x", "y", "z", "a"};
+    if (coordinates == nullptr) return false;
+    for (std::size_t axis = 0U; axis < axes.size(); ++axis) {
+        if (cJSON_AddNumberToObject(coordinates, axes[axis], (*position)[axis]) ==
+            nullptr) {
+            return false;
+        }
+    }
+    return true;
 }
 
 // Sends controller availability and the newest retained machine state.
 esp_err_t machine_get_handler(httpd_req_t* request) {
-    const auto [connected, state] = observed_machine_state();
+    const auto observed = observed_machine_status();
+    const bool connected = observed.connected;
+    const auto& status = observed.status;
     cJSON* root = cJSON_CreateObject();
     if (root == nullptr ||
         cJSON_AddBoolToObject(root, "connected", connected) == nullptr ||
-        cJSON_AddStringToObject(root, "state", state.c_str()) == nullptr ||
+        cJSON_AddStringToObject(root, "state", status.state.c_str()) == nullptr ||
         cJSON_AddBoolToObject(root, "jog_available",
-                              connected && state == "Idle") == nullptr ||
+                              connected && status.state == "Idle") == nullptr ||
         cJSON_AddBoolToObject(root, "unlock_available",
-                              connected && state == "Alarm") == nullptr) {
+                              connected && status.state == "Alarm") == nullptr ||
+        !add_position(root, "machine_position", status.machine_position) ||
+        !add_position(root, "work_position", status.work_position) ||
+        (status.coordinate_system.has_value()
+             ? cJSON_AddStringToObject(root, "coordinate_system",
+                                       status.coordinate_system->c_str()) == nullptr
+             : cJSON_AddNullToObject(root, "coordinate_system") == nullptr)) {
         cJSON_Delete(root);
         httpd_resp_set_status(request, "500 Internal Server Error");
         return httpd_resp_sendstr(request, "Machine status allocation failed");

@@ -1,5 +1,6 @@
 /** @file @brief Pure status transformations used by command and media services. */
 #pragma once
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -30,6 +31,17 @@ struct StatusExtension {
     /// Progress value associated with the active update phase.
     std::uint32_t update_progress = 0;
 };
+
+/** Controller fields needed by the local machine-control interface. */
+struct ControllerStatus {
+    std::string state = "Unknown";
+    std::optional<std::array<double, 4U>> machine_position;
+    std::optional<std::array<double, 4U>> work_position;
+    std::optional<std::string> coordinate_system;
+};
+
+/** Extracts state, XYZ/A positions, and the active work coordinate system. */
+ControllerStatus parse_controller_status(std::string_view status);
 
 /** Appends runtime fields to a syntactically valid controller status record.
  *  @return Extended record, or no value if the controller input is malformed.
