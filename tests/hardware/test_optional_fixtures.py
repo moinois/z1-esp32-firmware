@@ -30,6 +30,12 @@ from tools.wifi_provision_protocol import encode_frame
 @pytest.mark.hardware
 @pytest.mark.readonly
 @pytest.mark.controller
+@pytest.mark.requirement("LPC-001")
+@pytest.mark.requirement("STAT-001")
+@pytest.mark.requirement("STAT-003")
+@pytest.mark.requirement("STAT-005")
+@pytest.mark.requirement("STAT-007")
+@pytest.mark.requirement("STAT-009")
 def test_mock_controller_populates_runtime_snapshots(protocol_client) -> None:
     """Exercises controller routing without claiming physical UART conformance."""
     if os.getenv("Z1_HIL_MOCK_CONTROLLER") != "1":
@@ -355,6 +361,8 @@ def test_camera_fixture_detects_sensor(camera_fixture) -> None:
 @pytest.mark.readonly
 @pytest.mark.http
 @pytest.mark.camera
+@pytest.mark.requirement("LIVE-001")
+@pytest.mark.requirement("LIVE-003")
 def test_mock_camera_stream_returns_deterministic_jpeg(tcp_host: str) -> None:
     """Exercises the target camera composition without claiming physical conformance."""
     if os.getenv("Z1_HIL_MOCK_CAMERA") != "1":

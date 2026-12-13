@@ -218,7 +218,7 @@ def test_usb_and_tcp_read_requests_can_coexist(usb_client, tcp_host: str) -> Non
 @pytest.mark.readonly
 @pytest.mark.http
 @pytest.mark.wifi
-@pytest.mark.requirement("NET-DIAG-001")
+@pytest.mark.requirement("PROJ-NET-DIAG-001")
 def test_wifi_diagnostic_counters_are_monotonic(tcp_host: str) -> None:
     def read() -> dict:
         with urllib.request.urlopen(

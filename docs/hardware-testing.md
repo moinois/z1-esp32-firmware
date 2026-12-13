@@ -9,6 +9,14 @@ A physical `PASS` is conformance evidence only for the declared fixture and
 firmware image. A mock pass verifies target composition and error handling, but
 never substitutes for electrical, timing, media, RF, or sensor conformance.
 
+Every HIL acceptance case names the normative specification requirement or an
+explicitly approved `PROJ-` requirement that it verifies. A case without such a
+contract is marked `investigative` and remains outside conformance reporting;
+the suite does not add acceptance cases merely because a behavior is easy to
+exercise. Normative physical boundaries that require external equipment or
+fault injection are recorded as `Skipped` in the
+[physical skip ledger](physical-verification-skips.md), not treated as passes.
+
 ## Current fixture coverage
 
 | Area | Current physical evidence | Remaining physical evidence |
@@ -147,6 +155,7 @@ the already flashed image; they do not enable mocks in live firmware.
 | `motion` | Disabled | Requires `Z1_ALLOW_MOTION=1`; currently reserved for source-reviewed direct `G28.2` homing from verified `Idle` |
 | `mutating` | Disabled | Requires `Z1_ALLOW_MUTATION=1`; tests must restore or remove their unique data |
 | `large_file` | Disabled | Requires `Z1_RUN_LARGE_FILE_UPLOAD=1`; reserved for long-running physical-SD capacity checks |
+| `investigative` | Outside conformance | Requires an explicit research purpose and no conformance claim |
 | `destructive` | Disabled | Requires `Z1_ALLOW_DESTRUCTIVE=1` and a documented recovery image/path |
 
 Device detection grants permission only for read-only cases. The suite never
@@ -197,7 +206,7 @@ python3 -m pytest \
 # Recoverable mutations
 Z1_ALLOW_MUTATION=1 python3 -m pytest tests/hardware -m mutating
 
-# On-demand upload of at least 100 MiB to a configured physical SD card
+# Non-conformance investigation of a reported large-upload boundary
 Z1_ALLOW_MUTATION=1 Z1_RUN_LARGE_FILE_UPLOAD=1 \
 python3 -m pytest tests/hardware/test_large_file_upload.py -v
 

@@ -63,7 +63,7 @@ def test_http_firmware_identity(tcp_host: str) -> None:
 @pytest.mark.hardware
 @pytest.mark.readonly
 @pytest.mark.http
-@pytest.mark.requirement("NET-DIAG-001")
+@pytest.mark.requirement("PROJ-NET-DIAG-001")
 def test_http_wifi_diagnostics(tcp_host: str) -> None:
     status, content_type, body = _request(
         tcp_host, "GET", "/api/wifi/diagnostics"

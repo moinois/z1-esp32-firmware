@@ -2,11 +2,19 @@
 
 from __future__ import annotations
 
+import ast
 from pathlib import Path
 import re
 
 
 _ROOT = Path(__file__).resolve().parents[2]
+_PHYSICAL_STATUSES = (
+    "Yes",
+    "Partial",
+    "Pending fixture",
+    "Skipped",
+    "Not required",
+)
 
 
 def _table_rows(path: Path, header: str) -> list[list[str]]:
@@ -63,7 +71,7 @@ def test_requirement_physical_status_is_concise_linked_and_has_evidence() -> Non
     for index, (requirement, detail) in enumerate(zip(requirements, evidence), 1):
         anchor = f"phys-{index:03d}"
         status_match = re.fullmatch(
-            rf"\[(Yes|Partial|Pending fixture|Not required)\]"
+            rf"\[({'|'.join(_PHYSICAL_STATUSES)})\]"
             rf"\(physical-verification-evidence\.md#{anchor}\)",
             requirement[3],
         )
@@ -71,17 +79,21 @@ def test_requirement_physical_status_is_concise_linked_and_has_evidence() -> Non
         assert detail[0] == f'<a id="{anchor}"></a>{requirement[0]}'
         assert detail[1] == status_match.group(1)
         assert detail[2]
+        if detail[1] == "Not required":
+            assert requirement[2] == "Yes"
+            assert detail[2].strip().lower() != "not required"
+            assert len(detail[2].strip()) >= 40
 
     counts = {
         status: sum(detail[1] == status for detail in evidence)
-        for status in ("Yes", "Partial", "Pending fixture", "Not required")
+        for status in _PHYSICAL_STATUSES
     }
     requirements_text = (_ROOT / "docs" / "requirements.md").read_text(
         encoding="utf-8"
     )
     summary = re.search(
         r"current matrix contains (\d+) `Yes`,\n"
-        r"(\d+) `Partial`, (\d+) `Pending fixture`, and "
+        r"(\d+) `Partial`, (\d+) `Pending fixture`, (\d+) `Skipped`, and "
         r"(\d+) `Not required` rows",
         requirements_text,
     )
@@ -111,3 +123,59 @@ def test_physical_backlog_classifies_every_unresolved_row_once() -> None:
 
     assert len(backlog_anchors) == len(set(backlog_anchors))
     assert set(backlog_anchors) == unresolved_anchors
+
+
+def test_physical_skip_ledger_classifies_every_skipped_row_once() -> None:
+    """Every intentionally skipped physical boundary has one explicit reason."""
+
+    evidence = _table_rows(
+        _ROOT / "docs" / "physical-verification-evidence.md",
+        "| Requirement area | Status | "
+        "Detailed target integration and physical evidence |",
+    )
+    skipped_anchors = {
+        re.match(r'<a id="(phys-\d{3})"></a>', row[0]).group(1)
+        for row in evidence
+        if row[1] == "Skipped"
+    }
+    ledger = (_ROOT / "docs" / "physical-verification-skips.md").read_text(
+        encoding="utf-8"
+    )
+    ledger_anchors = re.findall(
+        r"\(physical-verification-evidence\.md#(phys-\d{3})\)", ledger
+    )
+
+    assert len(ledger_anchors) == len(set(ledger_anchors))
+    assert set(ledger_anchors) == skipped_anchors
+
+
+def test_hardware_tests_are_normative_or_explicitly_investigative() -> None:
+    """HIL acceptance cases must name the specification contract they test."""
+
+    traceability = (_ROOT / "docs" / "test-traceability.md").read_text(
+        encoding="utf-8"
+    )
+    for path in sorted((_ROOT / "tests" / "hardware").glob("test_*.py")):
+        assert path.name in traceability
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in tree.body:
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            if not node.name.startswith("test_"):
+                continue
+            markers: set[str] = set()
+            for decorator in node.decorator_list:
+                marker = decorator.func if isinstance(decorator, ast.Call) else decorator
+                if (
+                    isinstance(marker, ast.Attribute)
+                    and isinstance(marker.value, ast.Attribute)
+                    and isinstance(marker.value.value, ast.Name)
+                    and marker.value.value.id == "pytest"
+                    and marker.value.attr == "mark"
+                ):
+                    markers.add(marker.attr)
+            assert "hardware" in markers
+            assert ("requirement" in markers) != ("investigative" in markers), (
+                f"{path.relative_to(_ROOT)}::{node.name} must declare a "
+                "requirement marker or be exclusively investigative"
+            )

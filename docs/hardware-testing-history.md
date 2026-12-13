@@ -1360,3 +1360,29 @@ LPC parser benchmarks; the decline with file length requires separate analysis
 before any maximum sustained-throughput claim. Z1 mains power remained on
 throughout the measurement series, exceeded the ten-second minimum dwell before
 shutdown, and the final Shelly status confirmed the output off at 0 W.
+
+## Requirement-derived physical-test classification (2026-12-13)
+
+The physical ledger was audited to prevent optional experiments from becoming
+firmware acceptance criteria. Every HIL acceptance case now carries at least
+one explicit normative or `PROJ-` requirement marker. The sole uncontracted
+case, a 100 MiB physical-SD upload created for a field-report investigation, is
+marked `investigative` and excluded from conformance claims. Three existing HIL
+cases received missing markers after their assertions were checked against the
+diagnostic-port, controller-snapshot, and live-frame requirements.
+
+Twenty-nine normative rows whose remaining experiment requires an external bus
+peer, electrical instrumentation, deterministic resource/fault injection, a
+programmable controller peer, or disposable recovery state are recorded as
+`Skipped`. This is not a pass and does not claim hardware conformance; the
+automated firmware behavior and target composition remain documented, while
+the additional hardware experiment is outside the firmware acceptance scope.
+Eleven `Pending fixture` rows and five already-`Partial` streamed-play rows
+remain actionable with the current Z1 under their existing safety gates.
+
+All nine `Not required` rows were reviewed separately. Six placeholder reasons
+were replaced with concrete explanations of why the requirement is a portable
+or static contract without a physical boundary. A documentation validator now
+requires automated verification to be `Yes` and rejects empty, placeholder, or
+trivially short reasons. No target was powered or exercised for this
+classification-only audit.

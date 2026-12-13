@@ -68,7 +68,7 @@ run and is not classified as factory-firmware nonconformance.
 ### Wi-Fi diagnostics HTTP endpoint
 
 `GET /api/wifi/diagnostics` returned HTTP 404. The current specification does
-not define this endpoint or `NET-DIAG-001`; these are local implementation and
+not define this endpoint or `PROJ-NET-DIAG-001`; these are local implementation and
 diagnostic extensions. Its absence in factory firmware is therefore not a
 specification difference.
 

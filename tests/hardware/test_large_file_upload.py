@@ -32,6 +32,7 @@ def _payload(frames) -> bytes:
 @pytest.mark.hardware
 @pytest.mark.mutating
 @pytest.mark.large_file
+@pytest.mark.investigative
 @pytest.mark.sd
 @pytest.mark.timeout(7200)
 def test_upload_of_at_least_one_hundred_mib_reaches_physical_sd(

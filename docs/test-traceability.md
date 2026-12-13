@@ -1,21 +1,24 @@
 # Specification test traceability
 
-This document maps the current automated tests to the public specification.
-Each entry describes what the test exercises and lists the normative requirement
-IDs it covers. `Host` means the portable C++ suite; `HIL` means a target test
-under <code>tests/<wbr>hardware</code>. HIL tests may be gated by the required physical or mock
-fixture. A skipped HIL case is not conformance evidence.
+This document maps the current automated acceptance tests to the public
+specification or to an explicitly identified `PROJ-` requirement. Each entry
+describes what the test exercises and lists the contract IDs it covers. `Host`
+means the portable C++ suite; `HIL` means a target test under
+<code>tests/<wbr>hardware</code>. HIL tests may be gated by the required physical
+or mock fixture. A skipped HIL case is not conformance evidence.
 
 The mapping is intentionally test-oriented: it records executable cases and
 their requirement markers, while [`requirements.md`](requirements.md) records
-implementation state and reviewed evidence. When a test has several parameter
-variants, the variants are grouped under one description.
+implementation state and reviewed evidence. Every HIL acceptance case must
+carry at least one `requirement` marker. A non-contract experiment must instead
+carry `investigative` and is excluded from conformance claims. When a test has
+several parameter variants, the variants are grouped under one description.
 
 ## 01 — Hardware and startup
 
 | Test | What it verifies | Requirements |
 |---|---|---|
-| <code>tests/<wbr>hardware/<wbr>test_diagnostics.py<wbr>::<wbr>test_diagnostic_serial_port_is_detectable</code> | Detects the application diagnostic serial fixture without confusing it with the bootloader port. | [HW-001](https://github.com/f355/esp32_cnc_spec/blob/main/01-hardware-and-startup.md#hw-001), [DIAG-001](https://github.com/f355/esp32_cnc_spec/blob/main/13-diagnostic-output.md#diag-001) |
+| <code>tests/<wbr>hardware/<wbr>test_diagnostics.py<wbr>::<wbr>test_diagnostic_serial_port_is_detectable</code> | Detects the application diagnostic serial fixture without confusing it with the bootloader port. | [HW-012](https://github.com/f355/esp32_cnc_spec/blob/main/01-hardware-and-startup.md#hw-012), [DIAG-001](https://github.com/f355/esp32_cnc_spec/blob/main/13-diagnostic-output.md#diag-001) |
 | <code>tests/<wbr>hardware/<wbr>test_diagnostics.py<wbr>::<wbr>test_reset_emits_healthy_boot_diagnostics</code> | Resets the target, captures the boot/application log, and rejects panic, watchdog, or stack-failure signatures. | [BOOT-001](https://github.com/f355/esp32_cnc_spec/blob/main/01-hardware-and-startup.md#boot-001), [DIAG-001](https://github.com/f355/esp32_cnc_spec/blob/main/13-diagnostic-output.md#diag-001) |
 | <code>tests/<wbr>hardware/<wbr>test_persistence_reboot.py<wbr>::<wbr>test_runtime_identity_and_wifi_persist_across_ota_reboot</code> | Confirms identity, first-boot state, runtime values, and station credentials survive an OTA reboot. | [BOOT-001](https://github.com/f355/esp32_cnc_spec/blob/main/01-hardware-and-startup.md#boot-001)–[BOOT-003](https://github.com/f355/esp32_cnc_spec/blob/main/01-hardware-and-startup.md#boot-003), [RUN-010](https://github.com/f355/esp32_cnc_spec/blob/main/10-runtime-and-can.md#run-010), [RUN-030](https://github.com/f355/esp32_cnc_spec/blob/main/10-runtime-and-can.md#run-030)–[RUN-032](https://github.com/f355/esp32_cnc_spec/blob/main/10-runtime-and-can.md#run-032), [RUN-043](https://github.com/f355/esp32_cnc_spec/blob/main/10-runtime-and-can.md#run-043), [NET-010](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#net-010), [NET-017](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#net-017) |
 | <code>tests/<wbr>runtime/<wbr>test_persistent_store_initialization.cpp</code> | Verifies the bounded two-round exhausted/version recovery, fatal first erase failure, and final initialization after a failed general-recovery erase. | [BOOT-001](https://github.com/f355/esp32_cnc_spec/blob/main/01-hardware-and-startup.md#boot-001)–[BOOT-003](https://github.com/f355/esp32_cnc_spec/blob/main/01-hardware-and-startup.md#boot-003), [BOOT-015](https://github.com/f355/esp32_cnc_spec/blob/main/01-hardware-and-startup.md#boot-015) |
@@ -80,6 +83,8 @@ Portable startup and adapter-selection cases are in <code>tests/<wbr>runtime/<wb
 | <code>tests/<wbr>hardware/<wbr>test_ble_blufi.py</code> | Live advertising, GATT, encrypted status/list/error flows, Wi-Fi provisioning, reconnect, BLE + USB + HTTP/Wi-Fi concurrency, and OTA-reset disconnect/re-enumeration lifecycle. | [BLE-001](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#ble-001)–[BLE-017](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#ble-017), [BLESEC-001](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#blesec-001)–[BLESEC-006](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#blesec-006), [BWF-003](https://github.com/f355/esp32_cnc_spec/blob/main/11-blufi-wire-protocol.md#bwf-003)–[BWF-045](https://github.com/f355/esp32_cnc_spec/blob/main/11-blufi-wire-protocol.md#bwf-045), [WEB-001](https://github.com/f355/esp32_cnc_spec/blob/main/08-media-and-web.md#web-001), [WEBUP-004](https://github.com/f355/esp32_cnc_spec/blob/main/08-media-and-web.md#webup-004), [USB-004](https://github.com/f355/esp32_cnc_spec/blob/main/02-framing-and-transports.md#usb-004) |
 | <code>tests/<wbr>connectivity/<wbr>test_station_connection.cpp</code>, `test_wlan_command.cpp`, `test_wlan_request.cpp` | WLAN parsing, connect/disconnect policy, credentials, bounded scans, and responses. | [NET-001](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#net-001)–[NET-046](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#net-046) |
 | <code>tests/<wbr>hardware/<wbr>test_runtime_and_wifi.py</code>, `test_udp_discovery.py`, `test_mock_network_faults.py` | Live scan/diagnostics/discovery and injected TCP/discovery socket failure recovery. | [NET-001](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#net-001)–[NET-046](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#net-046), [DISC-001](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#disc-001)–[DISC-008](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#disc-008), [TCP-003](https://github.com/f355/esp32_cnc_spec/blob/main/02-framing-and-transports.md#tcp-003), [DISC-008](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#disc-008) |
+| <code>tests/<wbr>hardware/<wbr>test_mutating_capabilities.py</code> | Manual station connection, native USB reset/re-enumeration, partial-frame discard, and owned upload continuation after a bus reset. | [NET-022](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#net-022), [NET-044](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#net-044), [USB-005](https://github.com/f355/esp32_cnc_spec/blob/main/02-framing-and-transports.md#usb-005)–[USB-006](https://github.com/f355/esp32_cnc_spec/blob/main/02-framing-and-transports.md#usb-006), [OWN-008](https://github.com/f355/esp32_cnc_spec/blob/main/03-routing-and-commands.md#own-008) |
+| <code>tests/<wbr>hardware/<wbr>test_softap_commands.py</code> | Exact AP queries, reversible command updates, and saved SoftAP state across reboot. | [APQ-001](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#apq-001)–[APQ-003](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#apq-003), [APCFG-001](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#apcfg-001)–[APCFG-005](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#apcfg-005), [APCMD-002](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#apcmd-002), [APCMD-004](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#apcmd-004)–[APCMD-006](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#apcmd-006) |
 
 ## 08 — Media and web
 
@@ -137,6 +142,14 @@ fixture-gated.
 | <code>tests/<wbr>hardware/<wbr>test_runtime_and_wifi.py<wbr>::<wbr>test_station_disconnect_event_is_observed_and_automatically_recovers</code> | Disconnects station Wi-Fi over USB, observes the physical disconnect/address counters, and requires automatic HTTP recovery. | [DISC-004](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#disc-004), [NET-020](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#net-020) |
 | <code>tests/<wbr>hardware/<wbr>test_diagnostics.py</code> | Physical boot/reset diagnostic output and fatal-signature rejection. | [BOOT-001](https://github.com/f355/esp32_cnc_spec/blob/main/01-hardware-and-startup.md#boot-001), [DIAG-001](https://github.com/f355/esp32_cnc_spec/blob/main/13-diagnostic-output.md#diag-001) |
 | <code>tests/<wbr>hardware/<wbr>test_sd_storage.py<wbr>::<wbr>test_serial_log_sentinel_mirrors_diagnostics</code> | Opt-in `/serial.log` mirror, flush, diagnostic content, and restoration of the prior file contents or absence through the production transfer path. | [LOG-001](https://github.com/f355/esp32_cnc_spec/blob/main/06-storage-and-configuration.md#log-001), [LOG-006](https://github.com/f355/esp32_cnc_spec/blob/main/06-storage-and-configuration.md#log-006) |
+
+## Non-conformance investigations
+
+<code>tests/<wbr>hardware/<wbr>test_large_file_upload.py</code> investigates a
+field report by uploading at least 100 MiB to physical SD. The specification
+defines transfer framing, timing, retries, and error behavior, but no 100 MiB
+minimum or maximum. The case is therefore marked `investigative`, has no
+requirement marker, and must not be used as firmware-conformance evidence.
 
 ## Running the mapped suites
 
