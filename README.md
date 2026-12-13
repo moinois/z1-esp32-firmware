@@ -375,7 +375,8 @@ must therefore discover the device by its `MK_` identity rather than require
 the service UUID to be present in every advertisement.
 
 - The default SPIFFS image includes the browser-based configuration interface,
-  direct `/sd/config.txt` editing, and a separate firmware/Web UI update tab.
+  validated direct `/sd/config.txt` editing, and a separate firmware/Web UI
+  update tab.
   Target HIL covers installation, asset delivery, configuration
   reload/update/persistence, and API errors; automated cross-browser visual and
   accessibility verification remains under `PROJ-WEBUI-001`.

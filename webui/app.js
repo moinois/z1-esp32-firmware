@@ -4,14 +4,29 @@ const status = document.querySelector('#save-status');
 const summary = document.querySelector('#settings-summary');
 const empty = document.querySelector('#empty-settings');
 const save = document.querySelector('#save');
+const rawEditor = document.querySelector('#raw-editor');
+const rawSummary = document.querySelector('#raw-summary');
+const rawStatus = document.querySelector('#raw-status');
+const rawSave = document.querySelector('#save-raw');
+const settingsForm = document.querySelector('#settings-form');
+const rawSettings = document.querySelector('#raw-settings');
 const api = Object.freeze({
   firmwareInfo: '/api/firmware/info',
   configuration: '/api/config',
+  configurationRaw: '/api/config/raw',
   settingsSchema: '/settings-schema.json',
   wifiDiagnostics: '/api/wifi/diagnostics',
 });
-const tabs = [...document.querySelectorAll('[role="tab"]')];
+const tabs = [...document.querySelectorAll('.tabs [role="tab"]')];
 let settingsSchema = {groups: {}, settings: {}};
+let configurationRecords = [];
+let duplicateCount = 0;
+let rawBaseline = null;
+let rawLineEnding = '\n';
+let activeSettingsView = 'table';
+let suggestionSequence = 0;
+
+const normalizeKey = key => key.trim().toUpperCase();
 
 /** Selects one management tab and keeps its ARIA state synchronized. */
 function selectTab(selected) {
@@ -35,36 +50,143 @@ tabs.forEach((tab, index) => {
   });
 });
 
-/** Recomputes dirty state, empty-state visibility, and the settings summary. */
-function updateState() {
-  const rows = [...settings.querySelectorAll('.setting-row')];
-  const changed = rows.filter(item => item.dataset.originalValue !== item.querySelector('.value').value || item.dataset.isNew === 'true');
-  save.disabled = changed.length === 0;
-  empty.hidden = rows.length !== 0;
-  summary.textContent = `${rows.filter(item => item.dataset.isNew !== 'true').length} existing setting${rows.filter(item => item.dataset.isNew !== 'true').length === 1 ? '' : 's'} loaded${changed.length ? ` · ${changed.length} unsaved change${changed.length === 1 ? '' : 's'}` : ''}`;
-}
-
 /** Returns schema metadata for an exact configuration key, ignoring key case. */
 function definitionFor(key) {
-  return settingsSchema.settings?.[key.trim().toUpperCase()] ?? null;
+  return settingsSchema.settings?.[normalizeKey(key)] ?? null;
 }
 
-/** Summarizes one schema-backed value type and its enforced bounds. */
+/** Returns user-facing bounds and units without changing stored-value metadata. */
+function presentationFor(definition) {
+  return definition?.presentation ? {...definition, ...definition.presentation} : definition;
+}
+
+/** Formats calculated numeric values without floating-point tails. */
+function formatNumber(value) {
+  return Number.isFinite(value) ? String(Number(value.toFixed(9))) : '';
+}
+
+/** Converts one stored value to its user-facing representation. */
+function displayValue(key, storedValue, intervalSeconds) {
+  const definition = definitionFor(key);
+  const presentation = definition?.presentation;
+  if (!presentation) return storedValue;
+  const numeric = Number(storedValue);
+  if (!Number.isFinite(numeric)) return storedValue;
+  if (presentation.transform === 'frame-duration') {
+    return formatNumber(Math.max(1, numeric) * intervalSeconds);
+  }
+  if (presentation.storageMultiplier) {
+    return formatNumber(numeric / presentation.storageMultiplier);
+  }
+  return storedValue;
+}
+
+/** Converts a user-facing value back to the exact persisted unit. */
+function storedFromDisplay(definition, displayedValue, intervalSeconds) {
+  const presentation = definition?.presentation;
+  if (!presentation) return displayedValue;
+  const numeric = Number(displayedValue);
+  if (!Number.isFinite(numeric)) return displayedValue;
+  if (presentation.transform === 'frame-duration') {
+    return String(Math.max(1, Math.floor(numeric / intervalSeconds)));
+  }
+  if (presentation.storageMultiplier) {
+    return formatNumber(numeric * presentation.storageMultiplier);
+  }
+  return displayedValue;
+}
+
+/** Normalizes numeric values for dirty comparison while retaining text exactly. */
+function canonicalStoredValue(definition, value) {
+  if (!definition || !['integer', 'float'].includes(definition.type)) return value;
+  const numeric = Number(value);
+  return Number.isFinite(numeric) ? formatNumber(numeric) : value;
+}
+
+/** Returns the currently displayed time-lapse interval in seconds. */
+function currentIntervalSeconds() {
+  const item = [...settings.querySelectorAll('.setting-row')]
+    .find(candidate => normalizeKey(candidate.querySelector('.key').value) === '*MAINBOARD.TIME_INTERVAL_FRAMES');
+  const interval = Number(item?.querySelector('.value').value);
+  return Number.isFinite(interval) && interval > 0 ? interval : 1;
+}
+
+/** Converts one row's displayed value to its persisted representation. */
+function storedRowValue(item) {
+  const key = item.querySelector('.key').value;
+  return storedFromDisplay(definitionFor(key), item.querySelector('.value').value, currentIntervalSeconds());
+}
+
+/** Reports whether one row differs from its authoritative loaded value. */
+function rowIsDirty(item) {
+  if (item.dataset.isNew === 'true') return true;
+  return canonicalStoredValue(definitionFor(item.querySelector('.key').value), storedRowValue(item)) !==
+    item.dataset.originalCanonicalStored;
+}
+
+function tableIsDirty() {
+  return [...settings.querySelectorAll('.setting-row')].some(rowIsDirty);
+}
+
+function rawIsDirty() {
+  return rawBaseline !== null && rawEditor.value !== rawBaseline;
+}
+
+/** Recomputes dirty markers, save buttons, summaries, and raw-editor state. */
+function updateState() {
+  const rows = [...settings.querySelectorAll('.setting-row')];
+  const changed = rows.filter(item => {
+    const dirty = rowIsDirty(item);
+    item.classList.toggle('is-modified', dirty);
+    item.querySelector('.reset').hidden = !dirty || item.dataset.isNew === 'true';
+    return dirty;
+  });
+  const existing = rows.filter(item => item.dataset.isNew !== 'true').length;
+  save.disabled = changed.length === 0;
+  empty.hidden = rows.length !== 0;
+  const duplicateText = duplicateCount
+    ? ` · ${duplicateCount} duplicate entr${duplicateCount === 1 ? 'y' : 'ies'} collapsed; latest values shown`
+    : '';
+  summary.textContent = `${existing} existing setting${existing === 1 ? '' : 's'} loaded${duplicateText}${changed.length ? ` · ${changed.length} unsaved change${changed.length === 1 ? '' : 's'}` : ''}`;
+
+  const dirtyRaw = rawIsDirty();
+  rawEditor.classList.toggle('is-modified', dirtyRaw);
+  rawSave.disabled = rawBaseline === null || !dirtyRaw;
+  if (rawBaseline !== null) {
+    const lineCount = rawEditor.value === '' ? 0 : rawEditor.value.split('\n').length;
+    rawSummary.textContent = `${lineCount} line${lineCount === 1 ? '' : 's'} loaded${dirtyRaw ? ' · unsaved changes' : ''}`;
+  }
+}
+
+/** Summarizes one schema-backed value type and its enforced display bounds. */
 function valueHelp(definition) {
   if (!definition) return 'Text · no schema metadata';
+  const shown = presentationFor(definition);
   const typeNames = {boolean: 'Boolean', integer: 'Integer', float: 'Decimal number', string: 'Text'};
   const parts = [typeNames[definition.type] ?? definition.type];
-  if (definition.unit) parts.push(definition.unit);
+  if (shown.unit) parts.push(shown.unit);
   if (definition.options) parts.push(`${definition.options.length} choices`);
-  if (definition.min !== undefined && definition.max !== undefined) parts.push(`${definition.min}–${definition.max}`);
-  else if (definition.min !== undefined) parts.push(`minimum ${definition.min}`);
-  else if (definition.max !== undefined) parts.push(`maximum ${definition.max}`);
+  if (shown.min !== undefined && shown.max !== undefined) parts.push(`${shown.min}–${shown.max}`);
+  else if (shown.min !== undefined) parts.push(`minimum ${shown.min}`);
+  else if (shown.max !== undefined) parts.push(`maximum ${shown.max}`);
   return parts.join(' · ');
+}
+
+/** Keeps the derived recording-duration control valid for the selected interval. */
+function synchronizeFrameDuration() {
+  const item = [...settings.querySelectorAll('.setting-row')]
+    .find(candidate => normalizeKey(candidate.querySelector('.key').value) === '*MAINBOARD.FRAMES_OF_ONE_FILE');
+  if (!item) return;
+  const control = item.querySelector('.value');
+  const minimum = currentIntervalSeconds();
+  control.min = String(minimum);
+  if (Number(control.value) < minimum) control.value = String(minimum);
 }
 
 /** Builds the value control selected by one setting definition. */
 function replaceValueControl(item, definition, currentValue) {
   const container = item.querySelector('.value-control');
+  const shown = presentationFor(definition);
   const control = document.createElement(definition?.options ? 'select' : 'input');
   control.className = 'value';
   control.required = true;
@@ -88,43 +210,72 @@ function replaceValueControl(item, definition, currentValue) {
   } else {
     control.type = ['integer', 'float'].includes(definition?.type) ? 'number' : 'text';
     if (control.type === 'text') control.maxLength = 255;
-    if (definition?.type === 'integer') control.step = String(definition.step ?? 1);
-    if (definition?.type === 'float') control.step = String(definition.step ?? 'any');
-    if (definition?.min !== undefined) control.min = String(definition.min);
-    if (definition?.max !== undefined) control.max = String(definition.max);
+    if (definition?.type === 'integer') control.step = String(shown?.step ?? 1);
+    if (definition?.type === 'float') control.step = String(shown?.step ?? 'any');
+    if (shown?.min !== undefined) control.min = String(shown.min);
+    if (shown?.max !== undefined) control.max = String(shown.max);
   }
 
-  control.value = currentValue;
-  control.addEventListener('input', updateState);
-  control.addEventListener('change', updateState);
   container.replaceChildren(control);
+  if (shown?.suggestions?.length && control instanceof HTMLInputElement) {
+    const list = document.createElement('datalist');
+    list.id = `setting-suggestions-${++suggestionSequence}`;
+    for (const value of shown.suggestions) {
+      const option = document.createElement('option');
+      option.value = String(value);
+      list.append(option);
+    }
+    control.setAttribute('list', list.id);
+    container.append(list);
+  }
+  control.value = currentValue;
+  const changed = () => {
+    if (normalizeKey(item.querySelector('.key').value) === '*MAINBOARD.TIME_INTERVAL_FRAMES') {
+      synchronizeFrameDuration();
+    }
+    updateState();
+  };
+  control.addEventListener('input', changed);
+  control.addEventListener('change', changed);
   item.querySelector('.value-help').textContent = valueHelp(definition);
 }
 
-/**
- * Appends one editable configuration row while retaining its original value.
- * @param {{key: string, value: string}} setting Current key/value pair.
- * @param {boolean} isNew Whether the key exists only in this browser session.
- */
-function row(setting = {key: '', value: ''}, isNew = false) {
+/** Appends one editable configuration row while retaining its saved value. */
+function row(setting = {key: '', value: ''}, isNew = false, intervalSeconds = 1) {
   const fragment = template.content.cloneNode(true);
   const item = fragment.querySelector('.setting-row');
   const key = fragment.querySelector('.key');
   const remove = fragment.querySelector('.remove');
+  const reset = fragment.querySelector('.reset');
   const identity = fragment.querySelector('.setting-identity');
   const definition = definitionFor(setting.key);
+  const displayed = displayValue(setting.key, setting.value, intervalSeconds);
   item.dataset.isNew = String(isNew);
-  item.dataset.originalValue = setting.value;
+  item.dataset.originalStored = setting.value;
+  item.dataset.originalCanonicalStored = canonicalStoredValue(
+    definition,
+    storedFromDisplay(definition, displayed, intervalSeconds),
+  );
   key.value = setting.key;
   identity.hidden = isNew;
   fragment.querySelector('.setting-control').hidden = !isNew;
   const label = fragment.querySelector('.setting-label');
   label.textContent = definition?.label ?? setting.key;
-  if (!definition) label.title = setting.key;
+  label.title = setting.key;
   const description = fragment.querySelector('.setting-description');
   description.textContent = definition?.description ?? 'No user-facing description is available for this setting.';
   remove.hidden = !isNew;
-  replaceValueControl(item, definition, setting.value);
+  replaceValueControl(item, definition, displayed);
+
+  reset.addEventListener('click', () => {
+    item.querySelector('.value').value = displayValue(
+      key.value,
+      item.dataset.originalStored,
+      currentIntervalSeconds(),
+    );
+    synchronizeFrameDuration();
+    updateState();
+  });
   remove.addEventListener('click', () => {
     item.remove();
     if (!settings.querySelector('.setting-row[data-is-new="true"]')) {
@@ -141,7 +292,7 @@ function row(setting = {key: '', value: ''}, isNew = false) {
 }
 
 /** Appends one full-width group heading followed by its setting rows. */
-function appendGroup(name, group, records, isNew = false) {
+function appendGroup(name, group, records, isNew = false, intervalSeconds = 1) {
   if (records.length === 0) return;
   const heading = document.createElement('tr');
   heading.className = 'setting-group';
@@ -158,45 +309,95 @@ function appendGroup(name, group, records, isNew = false) {
   cell.append(label, detail);
   heading.append(cell);
   settings.append(heading);
-  records.forEach(record => settings.append(row(record, isNew)));
+  records.forEach(record => settings.append(row(record, isNew, intervalSeconds)));
 }
 
-/**
- * Fetches and decodes one JSON API resource with consistent HTTP failures.
- * @param {string} path Absolute API path on the current device.
- * @returns {Promise<object>} Parsed response document.
- */
+/** Collapses duplicate keys case-insensitively while retaining the last value. */
+function effectiveSettings(records) {
+  const effective = new Map();
+  for (const record of records) effective.set(normalizeKey(record.key), record);
+  duplicateCount = records.length - effective.size;
+  return [...effective.values()];
+}
+
+/** Renders the last loaded structured records without making a network request. */
+function renderTable() {
+  settings.replaceChildren();
+  const records = effectiveSettings(configurationRecords);
+  const storedInterval = records.find(record => normalizeKey(record.key) === '*MAINBOARD.TIME_INTERVAL_FRAMES');
+  const intervalSeconds = Math.max(1, Number(storedInterval?.value) / 1000 || 1);
+  const ordered = [...records].sort((left, right) => left.key.localeCompare(right.key));
+  const fallbackGroups = {
+    camera: {label: 'Camera Settings', description: 'Video stream and time-lapse recording.', order: 10},
+    machine: {label: 'Machine Settings', description: 'Operation, motion, safety, accessories, and connectivity.', order: 20},
+    other: {label: 'Other Settings', description: 'Optional hardware, forward-compatible features, and configuration markers.', order: 30},
+  };
+  const groups = {...fallbackGroups, ...settingsSchema.groups};
+  const grouped = new Map();
+  for (const setting of ordered) {
+    const name = definitionFor(setting.key)?.group ?? 'other';
+    if (!grouped.has(name)) grouped.set(name, []);
+    grouped.get(name).push(setting);
+  }
+  [...grouped.entries()]
+    .sort(([left], [right]) => (groups[left]?.order ?? 100) - (groups[right]?.order ?? 100))
+    .forEach(([name, groupRecords]) => appendGroup(
+      name,
+      groups[name] ?? {label: name, description: ''},
+      groupRecords,
+      false,
+      intervalSeconds,
+    ));
+  synchronizeFrameDuration();
+  updateState();
+}
+
+/** Fetches and decodes one JSON API resource with consistent HTTP failures. */
 async function json(path) {
   const response = await fetch(path);
   if (!response.ok) throw new Error(`${path} returned HTTP ${response.status}`);
   return response.json();
 }
 
-/** Reloads the authoritative config.txt settings without depending on diagnostics. */
+/** Fetches one exact text resource and includes server diagnostics in failures. */
+async function text(path) {
+  const response = await fetch(path);
+  const body = await response.text();
+  if (!response.ok) throw new Error(body || `${path} returned HTTP ${response.status}`);
+  return body;
+}
+
+/** Normalizes browser editing while remembering an ordinary source line ending. */
+function loadRawEditor(content) {
+  const withoutCrLf = content.replace(/\r\n/g, '');
+  rawLineEnding = content.includes('\r\n') && !withoutCrLf.includes('\n') && !withoutCrLf.includes('\r') ? '\r\n' : '\n';
+  rawBaseline = content.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  rawEditor.value = rawBaseline;
+  rawEditor.disabled = false;
+  rawStatus.textContent = '';
+}
+
+/** Reloads the authoritative config.txt through both structured and raw APIs. */
 async function loadConfiguration() {
   summary.textContent = 'Loading current settings…';
-  const [configuration, schema] = await Promise.all([
+  rawSummary.textContent = 'Loading the raw configuration file…';
+  const [configuration, schema, rawResult] = await Promise.all([
     json(api.configuration),
     json(api.settingsSchema).catch(() => ({groups: {}, settings: {}})),
+    text(api.configurationRaw).then(value => ({value})).catch(error => ({error})),
   ]);
   if (!Array.isArray(configuration.settings)) throw new Error('Configuration response has no settings array');
   settingsSchema = schema;
-  settings.replaceChildren();
-  const ordered = [...configuration.settings].sort((left, right) => left.key.localeCompare(right.key));
-  const fallbackGroups = {
-    camera: {label: 'Camera Settings', description: 'Video stream and time-lapse recording.', order: 10},
-    machine: {label: 'Machine Settings', description: 'Operation, motion, safety, accessories, and connectivity.', order: 20},
-  };
-  const groups = {...fallbackGroups, ...settingsSchema.groups};
-  const grouped = new Map();
-  for (const setting of ordered) {
-    const name = definitionFor(setting.key)?.group ?? (setting.key.startsWith('*') ? 'camera' : 'machine');
-    if (!grouped.has(name)) grouped.set(name, []);
-    grouped.get(name).push(setting);
+  configurationRecords = configuration.settings;
+  renderTable();
+  if (rawResult.error) {
+    rawBaseline = null;
+    rawEditor.value = '';
+    rawEditor.disabled = true;
+    rawSummary.textContent = `Could not load raw config.txt: ${rawResult.error.message}`;
+  } else {
+    loadRawEditor(rawResult.value);
   }
-  [...grouped.entries()]
-    .sort(([left], [right]) => (groups[left]?.order ?? 100) - (groups[right]?.order ?? 100))
-    .forEach(([name, records]) => appendGroup(name, groups[name] ?? {label: name, description: ''}, records));
   updateState();
 }
 
@@ -225,39 +426,145 @@ async function loadDeviceDetails() {
   }
 }
 
-/** Loads independent page regions while retaining useful partial results. */
-async function load() {
-  status.textContent = '';
-  await Promise.all([
-    loadConfiguration().catch(error => { summary.textContent = `Could not load settings: ${error.message}`; }),
-    loadDeviceDetails(),
-  ]);
-}
-
-document.querySelector('#reload-settings').addEventListener('click', () => load());
-document.querySelector('#add-setting').addEventListener('click', () => {
-  if (!settings.querySelector('.setting-group[data-group="new"]')) {
-    appendGroup('new', {label: 'New Settings', description: 'Unsaved settings are classified after saving.'}, [{key: '', value: ''}], true);
-  } else {
-    settings.append(row({key: '', value: ''}, true));
-  }
-  updateState();
-  settings.querySelector('.setting-row:last-child .key')?.focus();
-});
-document.querySelector('#settings-form').addEventListener('submit', async event => {
-  event.preventDefault();
+/** Persists only dirty table values through comment-preserving key updates. */
+async function saveTableChanges() {
+  if (!settingsForm.reportValidity()) return false;
   status.textContent = 'Saving…';
   const records = [...settings.querySelectorAll('.setting-row')]
-    .filter(item => item.dataset.isNew === 'true' || item.dataset.originalValue !== item.querySelector('.value').value)
-    .map(item => ({key:item.querySelector('.key').value.trim(),value:item.querySelector('.value').value}));
+    .filter(rowIsDirty)
+    .map(item => ({
+      key: item.querySelector('.key').value.trim(),
+      value: storedRowValue(item),
+    }));
   try {
     for (const record of records) {
-      const response = await fetch(api.configuration, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(record)});
+      const response = await fetch(api.configuration, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(record),
+      });
       if (!response.ok) throw new Error(await response.text());
     }
     await loadConfiguration();
     status.textContent = `${records.length} change${records.length === 1 ? '' : 's'} saved`;
-  } catch (error) { status.textContent = `Save failed: ${error.message}`; }
+    return true;
+  } catch (error) {
+    status.textContent = `Save failed: ${error.message}`;
+    return false;
+  }
+}
+
+/** Replaces the complete raw file after server-side parser validation. */
+async function saveRawChanges(alreadyConfirmed = false) {
+  if (!alreadyConfirmed && !window.confirm('Replace the complete config.txt with the raw editor contents?')) return false;
+  rawStatus.textContent = 'Validating and saving…';
+  const source = rawLineEnding === '\r\n' ? rawEditor.value.replace(/\n/g, '\r\n') : rawEditor.value;
+  try {
+    const response = await fetch(api.configurationRaw, {
+      method: 'POST',
+      headers: {'Content-Type': 'text/plain; charset=utf-8'},
+      body: source,
+    });
+    const responseText = await response.text();
+    let result;
+    try { result = JSON.parse(responseText); } catch { result = {status: 'error', error: responseText}; }
+    if (!response.ok || result.status !== 'valid' || result.saved !== true) {
+      const line = result.line ? `Line ${result.line}: ` : '';
+      throw new Error(`${line}${result.error || `HTTP ${response.status}`}`);
+    }
+    await loadConfiguration();
+    rawStatus.textContent = 'Raw config.txt validated and saved';
+    return true;
+  } catch (error) {
+    rawStatus.textContent = `Save failed: ${error.message}`;
+    return false;
+  }
+}
+
+/** Opens the required three-way decision before leaving a dirty editor. */
+function unsavedChoice() {
+  const dialog = document.querySelector('#unsaved-dialog');
+  return new Promise(resolve => {
+    dialog.addEventListener('close', () => resolve(dialog.returnValue || 'stay'), {once: true});
+    dialog.showModal();
+  });
+}
+
+/** Switches between table and raw views without silently losing changes. */
+async function switchSettingsView(nextView) {
+  if (nextView === activeSettingsView) return;
+  const dirty = activeSettingsView === 'table' ? tableIsDirty() : rawIsDirty();
+  if (dirty) {
+    const choice = await unsavedChoice();
+    if (choice === 'stay') return;
+    if (choice === 'save') {
+      const saved = activeSettingsView === 'table'
+        ? await saveTableChanges()
+        : await saveRawChanges(true);
+      if (!saved) return;
+    } else if (activeSettingsView === 'table') {
+      renderTable();
+    } else {
+      rawEditor.value = rawBaseline;
+      updateState();
+    }
+  }
+  activeSettingsView = nextView;
+  settingsForm.hidden = nextView !== 'table';
+  rawSettings.hidden = nextView !== 'raw';
+  document.querySelector('#table-view-button').setAttribute('aria-pressed', String(nextView === 'table'));
+  document.querySelector('#raw-view-button').setAttribute('aria-pressed', String(nextView === 'raw'));
+  document.querySelector('#table-view-button').classList.toggle('secondary', nextView !== 'table');
+  document.querySelector('#raw-view-button').classList.toggle('secondary', nextView !== 'raw');
+  document.querySelector('#reload-settings').hidden = nextView !== 'table';
+  document.querySelector('#add-setting').hidden = nextView !== 'table';
+  if (nextView === 'raw') rawEditor.focus();
+}
+
+/** Loads independent page regions while retaining useful partial results. */
+async function load() {
+  status.textContent = '';
+  rawStatus.textContent = '';
+  await Promise.all([
+    loadConfiguration().catch(error => {
+      summary.textContent = `Could not load settings: ${error.message}`;
+      rawSummary.textContent = `Could not load config.txt: ${error.message}`;
+    }),
+    loadDeviceDetails(),
+  ]);
+}
+
+document.querySelector('#table-view-button').addEventListener('click', () => switchSettingsView('table'));
+document.querySelector('#raw-view-button').addEventListener('click', () => switchSettingsView('raw'));
+document.querySelector('#reload-settings').addEventListener('click', async () => {
+  if (tableIsDirty() && !window.confirm('Discard unsaved table changes and reload config.txt?')) return;
+  await loadConfiguration();
+});
+document.querySelector('#reload-raw').addEventListener('click', () => {
+  if (rawIsDirty() && !window.confirm('Discard unsaved raw-file changes?')) return;
+  rawEditor.value = rawBaseline ?? '';
+  rawStatus.textContent = '';
+  updateState();
+});
+document.querySelector('#add-setting').addEventListener('click', () => {
+  if (!settings.querySelector('.setting-group[data-group="new"]')) {
+    appendGroup('new', {label: 'New Settings', description: 'Unsaved settings are classified after saving.'}, [{key: '', value: ''}], true, currentIntervalSeconds());
+  } else {
+    settings.append(row({key: '', value: ''}, true, currentIntervalSeconds()));
+  }
+  updateState();
+  settings.querySelector('.setting-row:last-child .key')?.focus();
+});
+settingsForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  await saveTableChanges();
+});
+rawSave.addEventListener('click', () => saveRawChanges());
+rawEditor.addEventListener('input', updateState);
+window.addEventListener('beforeunload', event => {
+  if (!tableIsDirty() && !rawIsDirty()) return;
+  event.preventDefault();
+  event.returnValue = '';
 });
 
 /** Uploads one selected firmware image with progress and explicit confirmation. */

@@ -65,17 +65,20 @@ class WebUiSourceTests(unittest.TestCase):
         self.assertNotIn(">Key<", self.html)
         self.assertIn("Camera Settings", self.javascript)
         self.assertIn("Machine Settings", self.javascript)
+        self.assertIn("Other Settings", self.javascript)
         self.assertIn("Video stream and time-lapse recording.", self.javascript)
         self.assertNotIn("Mainboard Settings", self.javascript)
         self.assertNotIn("Controller Settings", self.javascript)
         self.assertNotIn("CNC Settings", self.javascript)
         self.assertNotIn("ESP32-local", self.javascript)
         self.assertNotIn("motion controller", self.javascript)
-        self.assertIn("setting.key.startsWith('*')", self.javascript)
+        self.assertIn("effectiveSettings", self.javascript)
+        self.assertIn("latest values shown", self.javascript)
+        self.assertIn("definitionFor(setting.key)?.group ?? 'other'", self.javascript)
         self.assertIn("localeCompare", self.javascript)
 
     def test_settings_schema_defines_user_labels_types_and_constraints(self) -> None:
-        self.assertEqual(self.schema["version"], 1)
+        self.assertEqual(self.schema["version"], 2)
         self.assertEqual(len(self.schema["settings"]), 81)
         allowed_types = {"boolean", "integer", "float", "string"}
         internal_terms = {"mainboard", "controller", "esp32-local", "motion controller"}
@@ -101,6 +104,9 @@ class WebUiSourceTests(unittest.TestCase):
                     self.assertNotIn(term, user_text)
                 if "min" in definition and "max" in definition:
                     self.assertLessEqual(definition["min"], definition["max"])
+                presentation = definition.get("presentation", {})
+                if "min" in presentation and "max" in presentation:
+                    self.assertLessEqual(presentation["min"], presentation["max"])
                 for option in definition.get("options", []):
                     self.assertIn("value", option)
                     self.assertTrue(option["label"])
@@ -111,7 +117,30 @@ class WebUiSourceTests(unittest.TestCase):
             {"value": "14", "label": "1280 × 1024"}, recording["options"]
         )
         interval = self.schema["settings"]["*MAINBOARD.TIME_INTERVAL_FRAMES"]
-        self.assertEqual((interval["min"], interval["max"]), (1000, 2147483647))
+        self.assertEqual(interval["presentation"]["unit"], "s")
+        self.assertEqual(
+            (interval["presentation"]["min"], interval["presentation"]["max"]),
+            (1, 1000),
+        )
+        self.assertEqual(
+            interval["presentation"]["suggestions"], [1, 3, 5, 10, 30, 60]
+        )
+        self.assertEqual(interval["presentation"]["storageMultiplier"], 1000)
+        duration = self.schema["settings"]["*MAINBOARD.FRAMES_OF_ONE_FILE"]
+        self.assertEqual(duration["label"], "Maximum recording file length")
+        self.assertEqual(duration["presentation"]["transform"], "frame-duration")
+        self.assertEqual(duration["presentation"]["unit"], "s")
+        laser = self.schema["settings"]["LASER_MODULE_TEST_POWER"]["presentation"]
+        self.assertEqual(
+            (laser["min"], laser["max"], laser["step"], laser["storageMultiplier"]),
+            (1, 100, 1, 0.01),
+        )
+        vacuum = self.schema["settings"]["SWITCH.VACUUM.DEFAULT_ON_VALUE"]
+        self.assertEqual((vacuum["min"], vacuum["max"], vacuum["step"]), (0, 100, 10))
+        fan = self.schema["settings"]["PLAYSPINDLEFANVALUE"]
+        self.assertEqual((fan["min"], fan["max"], fan["step"]), (0, 100, 10))
+        cooling = self.schema["settings"]["TEMPERATURESWITCH.SPINDLE.COOLDOWN_POWER_INIT"]
+        self.assertEqual((cooling["min"], cooling["max"], cooling["step"]), (50, 100, 10))
         long_press = self.schema["settings"]["MAIN_BUTTON_LONG_PRESS_ENABLE"]
         self.assertEqual(
             {option["value"] for option in long_press["options"]},
@@ -125,10 +154,26 @@ class WebUiSourceTests(unittest.TestCase):
     def test_schema_drives_selects_and_numeric_input_validation(self) -> None:
         self.assertIn("/settings-schema.json", self.javascript)
         self.assertIn("definition?.options ? 'select' : 'input'", self.javascript)
-        self.assertIn("control.min = String(definition.min)", self.javascript)
-        self.assertIn("control.max = String(definition.max)", self.javascript)
-        self.assertIn("control.step = String(definition.step", self.javascript)
+        self.assertIn("control.min = String(shown.min)", self.javascript)
+        self.assertIn("control.max = String(shown.max)", self.javascript)
+        self.assertIn("control.step = String(shown?.step", self.javascript)
         self.assertIn("definition?.label ?? setting.key", self.javascript)
+        self.assertIn("storageMultiplier", self.javascript)
+        self.assertIn("frame-duration", self.javascript)
+        self.assertIn("Math.floor(numeric / intervalSeconds)", self.javascript)
+        self.assertIn("document.createElement('datalist')", self.javascript)
+
+    def test_raw_editor_requires_explicit_validated_whole_file_save(self) -> None:
+        self.assertTrue(self.document.with_attribute("id", "raw-editor"))
+        self.assertTrue(self.document.with_attribute("id", "unsaved-dialog"))
+        self.assertTrue(self.document.with_attribute("class", "reset secondary"))
+        self.assertIn("/api/config/raw", self.javascript)
+        self.assertIn("Replace the complete config.txt", self.javascript)
+        self.assertIn("result.status !== 'valid'", self.javascript)
+        self.assertIn("Line ${result.line}", self.javascript)
+        self.assertIn("unsavedChoice", self.javascript)
+        self.assertIn("beforeunload", self.javascript)
+        self.assertIn("is-modified", self.javascript)
 
     def test_both_binary_update_endpoints_are_explicit(self) -> None:
         endpoints = {

@@ -549,13 +549,23 @@ field list in JavaScript would drift as firmware settings evolve.
 
 Build `webui/` into the `spiffs` partition on every ESP-IDF build and retain
 `build/spiffs.bin` as a separately installable artifact. The UI retrieves the
-raw persisted settings through `GET /api/config` and updates one complete key
-per `POST /api/config` JSON request. Human-readable lines whose first non-space
-character is `#` are not exposed as settings. Keys and values use the persisted
-parser's 63- and 255-byte bounds and must not contain line endings. Target
-persistence continues through the existing raw-key `ConfigurationFileStore`
-path, including CFG-030 suffix handling and CFG-031 unlink-before-rename
-behavior.
+structured persisted settings through `GET /api/config` and updates one
+complete key per `POST /api/config` JSON request. Human-readable lines whose
+first non-space character is `#` are not exposed as settings. Keys and values
+use the persisted parser's 63- and 255-byte bounds and must not contain line
+endings. Target persistence continues through the existing raw-key
+`ConfigurationFileStore` path, including CFG-030 suffix handling and CFG-031
+unlink-before-rename behavior.
+
+An explicit raw-file editor uses `GET /api/config/raw` for the unparsed file
+and bounded `POST /api/config/raw` for complete replacement. Raw requests are
+limited to 64 KiB and validated with the shared SD configuration parser before
+the active file is replaced. Additional lossless checks reject parser-ignored
+lines, embedded control terminators, and lines, keys, or values that would be
+split or silently truncated. A valid save returns JSON status `valid`; a
+rejected save returns status `invalid`, a one-based physical line number, and
+the reason without changing the active file. Transport or persistence failures
+return status `error` and never claim that the file was saved.
 
 Settings are the default tab. A separate firmware/Web UI tab uploads an ESP32
 application image to `/update` or the matching-partition-table `spiffs.bin` to
@@ -576,16 +586,29 @@ remain editable. The save action sends only changed and newly added records,
 then reloads the authoritative document so the page cannot silently diverge
 from the persisted file.
 
+Duplicate keys remain visible in the raw editor. The table collapses them
+case-insensitively and displays the last occurrence, matching the intended
+effective user value; a structured save rewrites every exact occurrence under
+CFG-030 so the duplicates become consistent. Every edited table row is marked
+and has a per-row reset action. Switching between table and raw views while the
+current view is dirty requires an explicit save, discard, or stay decision,
+and browser navigation also receives the standard unsaved-change warning.
+
 The settings view uses one compact two-column table instead of repeating field
 labels for every record. The separately served `settings-schema.json` maps
 known raw keys to user-facing labels, descriptions, groups, data types, units,
 and source-grounded constraints. Fixed values retain their exact persisted
 value and provide a separate display label; numeric bounds become native form
-validation. Camera/video records appear under `Camera Settings`; all other
-records appear under `Machine Settings`. Both groups are sorted by persisted
-key. Unknown future keys remain available through an unconstrained text field.
-The schema describes configured features and does not expose the internal board
-or controller ownership boundary through its user-facing text.
+validation. Presentation metadata converts stored milliseconds to editable
+seconds, stored laser ratios to percentages, and a stored recording frame count
+to a maximum duration derived from the time-lapse interval. Camera/video
+records appear under `Camera Settings`; Z1 operation and accessories appear
+under `Machine Settings`; optional, future, or unsupported hardware appears
+under `Other Settings`. Groups and records are sorted by their schema order and
+persisted key. Unknown future keys fall back to Other Settings with an
+unconstrained text field. The schema describes configured features and does not
+expose the internal board or controller ownership boundary through its
+user-facing text.
 
 ### Consequences
 
@@ -593,7 +616,8 @@ or controller ownership boundary through its user-facing text.
 - Operators can see the current value before changing it and can explicitly
   reload values changed through USB, TCP, or another browser.
 - Firmware and UI images can be updated independently.
-- Browser POSTs cannot inject extra configuration lines.
+- Structured browser POSTs cannot inject extra configuration lines; complete
+  raw replacement is separately identified, confirmed, and parser-validated.
 - Anyone with network access to the device can change configuration; deployments
   requiring a stronger boundary must isolate the machine network until an
   authenticated protocol is specified.

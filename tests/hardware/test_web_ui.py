@@ -105,12 +105,46 @@ def test_configuration_api_reads_validates_and_persists(
         original = None
     try:
         upload_file(protocol_client, "/sd/config.txt", fixture)
+        status, content_type, body = _request(tcp_host, "GET", "/api/config/raw")
+        assert (status, content_type, body) == (200, "text/plain", fixture)
+
+        invalid_raw = b"GOOD value\nBROKEN\nLATER value\n"
+        status, content_type, body = _request(
+            tcp_host, "POST", "/api/config/raw", invalid_raw, "text/plain"
+        )
+        rejection = json.loads(body)
+        assert status == 422
+        assert content_type == "application/json"
+        assert rejection == {
+            "status": "invalid",
+            "saved": False,
+            "line": 2,
+            "error": "Setting has no equals or space delimiter",
+        }
+        assert download_file(protocol_client, "/sd/config.txt") == fixture
+
+        raw_replacement = (
+            b"# Raw editor fixture\n"
+            b"HILVALUE before\n"
+            b"DUPLICATE first\n"
+            b"DUPLICATE second\n"
+            b"UNCHANGED keep # retained comment\n"
+        )
+        status, content_type, body = _request(
+            tcp_host, "POST", "/api/config/raw", raw_replacement, "text/plain"
+        )
+        assert status == 200
+        assert content_type == "application/json"
+        assert json.loads(body) == {"status": "valid", "saved": True}
+        assert download_file(protocol_client, "/sd/config.txt") == raw_replacement
+
         status, content_type, body = _request(tcp_host, "GET", "/api/config")
         assert status == 200
         assert content_type == "application/json"
         settings = {item["key"]: item["value"] for item in json.loads(body)["settings"]}
         assert settings["HILVALUE"] == "before"
         assert settings["UNCHANGED"] == "keep"
+        assert settings["DUPLICATE"] == "second"
         assert "###" not in settings
 
         request = json.dumps({"key": "HILVALUE", "value": "after"}).encode()
@@ -121,6 +155,14 @@ def test_configuration_api_reads_validates_and_persists(
         stored = download_file(protocol_client, "/sd/config.txt")
         assert b"HILVALUE after\n" in stored
         assert b"UNCHANGED keep # retained comment\n" in stored
+
+        duplicate = json.dumps({"key": "DUPLICATE", "value": "same"}).encode()
+        status, content_type, body = _request(
+            tcp_host, "POST", "/api/config", duplicate, "application/json"
+        )
+        assert (status, content_type, body) == (200, "application/json", b'{"ok":true}')
+        stored = download_file(protocol_client, "/sd/config.txt")
+        assert stored.count(b"DUPLICATE same\n") == 2
 
         added = json.dumps({"key": "WEB.ADDED", "value": "new value"}).encode()
         status, content_type, body = _request(
