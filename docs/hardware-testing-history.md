@@ -1137,3 +1137,30 @@ verified off at completion.
 This is target-runtime and physical controller-link evidence only. No motion,
 USB, OTA, aggregate update, or controller firmware write was requested, and it
 does not validate the destructive firmware-transfer path.
+
+## Physical combined ESP and controller update (2026-12-13)
+
+With explicit authorization for the destructive write, the physical Z1
+received a 1,819,012-byte aggregate containing ESP `0.1.13c` and the pinned Z1
+controller image `2.3.1c`. The package had SHA-256
+`a54058d24382b98ec3d820636834c4455d745e8e5e57445a98da02fb05fcf125`
+and MD5 `ace0798502501bc70911e58bbea6e14b`; the target-side MD5 matched before
+the case-sensitive `upgrade` trigger was sent. Upload over TCP took 73.222
+seconds.
+
+The ESP restarted into the updated image and the controller handoff completed
+before TCP became available. The first reachable status therefore already
+reported `OTA:0,0`; the three-second `OTA:4,100` display was not directly
+observed. Completion is instead supported by the runtime state and source
+contract together: `/sd/lpc1768.bin` was absent, and that staged file is removed
+only by the controller-transfer completion path. `/sd/firmware.bin` was also
+absent, the controller reported `2.3.1c`, `C:1`, and `Idle`, and a separate cold
+boot reproduced the healthy identity and link state.
+
+The 5,778-byte `/sd/config.txt` remained byte-identical at SHA-256
+`e0cbda0a3caecf93453fa966cb12cf4850fdc6e544bb77b298be469abc628af2`.
+The temporary diagnostic mirror was restored to its original absence, all
+update files remained absent after cold boot, and the Shelly output was
+verified off. No motion command or USB operation was used. Exact physical
+progress-display capture and failure, cancellation, timeout, and malformed
+controller-transfer paths remain outside this evidence.

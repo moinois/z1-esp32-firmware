@@ -14,8 +14,8 @@ recoverable mutations. Re-run this audit whenever a status leaves `Pending fixtu
 | Actionability | Rows |
 |---|---:|
 | Ready on the current Z1 | 0 |
-| Ready through mocks or deterministic testhooks | 19 |
-| Needs controlled controller or machine interaction | 27 |
+| Ready through mocks or deterministic testhooks | 14 |
+| Needs controlled controller or machine interaction | 23 |
 | Needs external instrumentation or hardware | 13 |
 
 ## Ready on the current Z1
@@ -31,9 +31,6 @@ These boundaries are unsafe or unreliable to provoke naturally. They can be impl
 
 - [USB streamed-play preparation](physical-verification-evidence.md#phys-011)
 - [DIAG-027 transfer-owner and setup diagnostics](physical-verification-evidence.md#phys-035)
-- [UPD-004--UPD-005, UPD-020--UPD-022 aggregate loading and validation effects](physical-verification-evidence.md#phys-103)
-- [UPD-060--UPD-063 update-file deletion](physical-verification-evidence.md#phys-104)
-- [UPD-001--UPD-003 aggregate paths and triggers](physical-verification-evidence.md#phys-109)
 - [UPD-006 update processor initialization](physical-verification-evidence.md#phys-110)
 - [DIAG-030 aggregate header diagnostics](physical-verification-evidence.md#phys-131)
 - [DIAG-031 persisted update recovery diagnostics](physical-verification-evidence.md#phys-132)
@@ -51,9 +48,6 @@ These boundaries are unsafe or unreliable to provoke naturally. They can be impl
 
 The hardware is present, but these cases can affect controller firmware, configuration, factory data, or streamed play. Run them only with an agreed idle/service-mode setup, recovery images, and an explicit restoration check.
 
-- [LPC-010--LPC-014 common controller-transfer wire layer](physical-verification-evidence.md#phys-090)
-- [LPC-015--LPC-019 common transfer state behavior](physical-verification-evidence.md#phys-091)
-- [LPCFW-001--LPCFW-006 controller firmware transfer](physical-verification-evidence.md#phys-092)
 - [LPCFAC-001--LPCFAC-005 controller factory-data transfer](physical-verification-evidence.md#phys-094)
 - [PLAY-001--PLAY-007 streamed-play preparation and status](physical-verification-evidence.md#phys-095)
 - [PLAY-010--PLAY-011, PLAY-018 play controller lifecycle](physical-verification-evidence.md#phys-096)
@@ -62,7 +56,6 @@ The hardware is present, but these cases can affect controller firmware, configu
 - [PLAY-019--PLAY-020 streamed-play goto exchange](physical-verification-evidence.md#phys-099)
 - [PLAY-021 streamed-play family inbox](physical-verification-evidence.md#phys-100)
 - [PLAY-022--PLAY-023 streamed-play resource failures](physical-verification-evidence.md#phys-101)
-- [UPD-053--UPD-055 controller update handoff](physical-verification-evidence.md#phys-108)
 - [DIAG-035--DIAG-036 controller-transfer failure and layout diagnostics](physical-verification-evidence.md#phys-135)
 - [DIAG-037 streamed-play diagnostics](physical-verification-evidence.md#phys-136)
 - [RUN-033--RUN-035 play-state bridge](physical-verification-evidence.md#phys-215)
