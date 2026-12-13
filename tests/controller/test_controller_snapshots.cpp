@@ -191,7 +191,9 @@ TEST_CASE(stat_009_version_uses_short_nul_terminated_controller_prefix) {
     ControllerSnapshots snapshots;
     snapshots.update_version(ByteVector{'1', '.', '2', 0, 'x'});
 
-    REQUIRE_EQ(text(snapshots.version_reply().payload), std::string("version = 1.2.0.1.13\n"));
+    const auto reply = snapshots.version_reply();
+    REQUIRE_EQ(reply.type, 0x90U);
+    REQUIRE_EQ(text(reply.payload), std::string("version = 1.2.0.1.13\n"));
 }
 
 TEST_CASE(project_version_can_append_the_community_marker) {

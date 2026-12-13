@@ -63,7 +63,7 @@ def test_mock_controller_populates_runtime_snapshots(protocol_client) -> None:
     assert b"CTRL:SIMULATED" in diagnostic
     assert b"RSSI:" in diagnostic
 
-    version = wait_for_payload(GENERAL_COMMAND, b"version", 0x83)
+    version = wait_for_payload(GENERAL_COMMAND, b"version", 0x90)
     expected = f"version = mock-controller-1.{expected_firmware_version_text()}\n"
     assert version == expected.encode("ascii")
 

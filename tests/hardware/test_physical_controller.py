@@ -212,7 +212,7 @@ def _version_payload(
             (
                 item.payload
                 for item in observed
-                if item.frame_type == 0x83
+                if item.frame_type == 0x90
                 and item.payload.startswith(prefix)
                 and item.payload.endswith(suffix)
                 and 0 < len(item.payload) - len(prefix) - len(suffix) < 64

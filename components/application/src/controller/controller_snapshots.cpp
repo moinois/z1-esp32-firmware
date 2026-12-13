@@ -148,7 +148,7 @@ core::Frame ControllerSnapshots::version_reply(bool community_version) const {
         payload.push_back('c');
     }
     payload.push_back('\n');
-    return {core::protocol::text_response, std::move(payload)};
+    return {core::protocol::console_message, std::move(payload)};
 }
 
 std::optional<core::ByteVector> ControllerSnapshots::latest_observed_status() const {
