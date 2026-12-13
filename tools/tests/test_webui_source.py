@@ -90,6 +90,36 @@ class WebUiSourceTests(unittest.TestCase):
         self.assertIn("{action: 'jog', axis, direction, step}", self.javascript)
         self.assertIn("details.push(currentMachineState)", self.javascript)
 
+    def test_xy_jog_layout_matches_top_view_and_full_height_x_controls(self) -> None:
+        self.assertIn(".y-negative { grid-column:2; grid-row:1; }", self.css)
+        self.assertIn(".y-positive { grid-column:2; grid-row:3; }", self.css)
+        self.assertIn(".x-negative { grid-column:1; grid-row:1 / 4; }", self.css)
+        self.assertIn(".x-positive { grid-column:3; grid-row:1 / 4; }", self.css)
+
+    def test_control_console_shows_cross_transport_activity_and_bounded_mdi(self) -> None:
+        console = self.document.with_attribute("id", "machine-console")[0]
+        self.assertEqual(console["role"], "log")
+        mdi = self.document.with_attribute("id", "mdi-command")[0]
+        self.assertEqual(mdi["maxlength"], "128")
+        self.assertTrue(self.document.with_attribute("id", "send-mdi"))
+        self.assertIn("console: '/api/console'", self.javascript)
+        self.assertIn("?after=${machineConsoleSequence}", self.javascript)
+        self.assertIn("body: JSON.stringify({command})", self.javascript)
+        self.assertIn("window.setInterval(loadMachineConsole, 750)", self.javascript)
+        self.assertIn("event.peer_address", self.javascript)
+        self.assertIn("connection slot ${Number(event.slot) + 1}", self.javascript)
+        self.assertIn("session ${event.generation}", self.javascript)
+        self.assertIn("marker.title = consoleSourceDetails(event)", self.javascript)
+        self.assertIn("marker.tabIndex = 0", self.javascript)
+        self.assertIn("document.createElementNS(namespace, 'svg')", self.javascript)
+        self.assertIn("svg.setAttribute('viewBox', '0 0 16 16')", self.javascript)
+        self.assertIn(".console-source-icon svg", self.css)
+        self.assertIn(
+            ".console-entry:not(.console-source-web)", self.css
+        )
+        self.assertIn(".console-source-web", self.css)
+        self.assertIn("not proof that it was executed", self.html)
+
     def test_machine_identity_updates_from_the_controller_model(self) -> None:
         self.assertTrue(self.document.with_attribute("id", "machine-model"))
         self.assertIn("machine.model_name", self.javascript)
@@ -336,11 +366,14 @@ class WebUiSourceTests(unittest.TestCase):
         self.assertIn("button.disabled = uploading || !fileInput.files[0]", self.javascript)
         self.assertIn("fileInput.disabled = uploading", self.javascript)
         self.assertIn("addEventListener('change'", self.javascript)
-        self.assertIn("{cache: 'no-store'}", self.javascript)
+        self.assertIn("new AbortController()", self.javascript)
+        self.assertIn("controller.abort()", self.javascript)
+        self.assertIn("window.clearTimeout(timeout)", self.javascript)
+        self.assertIn("{cache: 'no-store', signal}", self.javascript)
         self.assertIn("waitForWebServerRestart(previousBootId)", self.javascript)
         self.assertIn("bootId !== previousBootId", self.javascript)
-        self.assertIn("fetch('/', {cache: 'no-store'})", self.javascript)
-        self.assertIn("fetch('/app.js', {cache: 'no-store'})", self.javascript)
+        self.assertIn("fetch('/', {cache: 'no-store', signal})", self.javascript)
+        self.assertIn("fetch('/app.js', {cache: 'no-store', signal})", self.javascript)
         self.assertIn("Date.now() - readySince >= 1500", self.javascript)
         self.assertIn("window.location.reload()", self.javascript)
         self.assertIn("automatic reconnection timed out", self.javascript)

@@ -18,6 +18,7 @@
 #include "application/transport/tcp_frame_dispatcher.hpp"
 #include "application/runtime/local_command_queue.hpp"
 #include "controller_command_loop.hpp"
+#include "machine_console_adapter.hpp"
 #include "recording_request_state.hpp"
 #include "tcp_serial_number_adapter.hpp"
 #include "tcp_runtime_command_adapter.hpp"
@@ -84,6 +85,7 @@
 #include <new>
 #include <mutex>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 #include <utility>
@@ -628,6 +630,7 @@ TcpFileTransferRuntime& transfer_runtime_for_slot(std::uint8_t slot) {
 struct TcpClientContext {
     int socket;
     firmware::application::HostIdentity identity;
+    std::string peer_address;
     // TCP-012 requires both complete reservations before the peer can enter the
     // protocol. Keeping them for the connection lifetime prevents later memory
     // pressure from creating a half-capable client.
@@ -829,11 +832,13 @@ void serve_tcp_client(TcpClientContext* context) {
             controller_firmware_transfer_active() ||
             controller_configuration_transfer_active() ||
             controller_factory_transfer_active());
-        session.receive({context->input_capacity.get(),
-                         static_cast<std::size_t>(count)},
-            [&session, &dispatcher](const firmware::application::HostIdentity&,
-                                     const firmware::core::Frame& frame) {
-                                     dispatcher.dispatch(session, frame);
+        session.receive(
+            {context->input_capacity.get(), static_cast<std::size_t>(count)},
+            [&session, &dispatcher, context](
+                const firmware::application::HostIdentity& host,
+                const firmware::core::Frame& frame) {
+                observe_host_machine_command(host, frame, context->peer_address);
+                dispatcher.dispatch(session, frame);
             });
         if (const auto local_frame = local_commands.dequeue();
             local_frame.has_value()) {
@@ -909,7 +914,10 @@ void tcp_accept_task(void*) {
         return;
     }
     for (;;) {
-        const int client = accept(listener, nullptr, nullptr);
+        sockaddr_in peer{};
+        socklen_t peer_length = sizeof(peer);
+        const int client = accept(
+            listener, reinterpret_cast<sockaddr*>(&peer), &peer_length);
         if (client < 0) {
             vTaskDelay(pdMS_TO_TICKS(1000U));
             continue;
@@ -947,12 +955,16 @@ void tcp_accept_task(void*) {
             occupied_tcp_slots[*slot] = false;
             continue;
         }
+        std::array<char, INET_ADDRSTRLEN> peer_text{};
+        const char* rendered_peer = inet_ntop(
+            AF_INET, &peer.sin_addr, peer_text.data(), peer_text.size());
         active_clients.fetch_add(1, std::memory_order_acq_rel);
         auto* context = new TcpClientContext{
             client,
             {firmware::application::HostTransport::tcp,
              *slot,
              next_generation.fetch_add(1U, std::memory_order_relaxed)},
+            rendered_peer == nullptr ? std::string{} : std::string(rendered_peer),
             std::move(input_capacity),
             std::move(output_capacity)};
         if (tcp_client_slot_queues[*slot] == nullptr ||

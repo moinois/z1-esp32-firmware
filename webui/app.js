@@ -22,6 +22,11 @@ const unlockDialog = document.querySelector('#unlock-dialog');
 const resetButton = document.querySelector('#reset-machine');
 const resetDialog = document.querySelector('#reset-dialog');
 const coordinateSystemElement = document.querySelector('#coordinate-system');
+const machineConsole = document.querySelector('#machine-console');
+const mdiForm = document.querySelector('#mdi-form');
+const mdiCommand = document.querySelector('#mdi-command');
+const mdiSend = document.querySelector('#send-mdi');
+const mdiStatus = document.querySelector('#mdi-status');
 const positionElements = Object.freeze({
   x: document.querySelector('#position-x'),
   y: document.querySelector('#position-y'),
@@ -31,6 +36,7 @@ const positionElements = Object.freeze({
 const api = Object.freeze({
   firmwareInfo: '/api/firmware/info',
   machine: '/api/machine',
+  console: '/api/console',
   configuration: '/api/config',
   configurationRaw: '/api/config/raw',
   settingsSchema: '/settings-schema.json',
@@ -47,7 +53,10 @@ let activeSettingsView = 'table';
 let suggestionSequence = 0;
 let deviceIdentityDetails = [];
 let currentMachineState = 'Unavailable';
+let currentMachineConnected = false;
 let machineStatusRequestActive = false;
+let machineConsoleRequestActive = false;
+let machineConsoleSequence = 0;
 let unlockSequenceActive = false;
 let currentBootId = null;
 
@@ -541,6 +550,7 @@ function formatPosition(value) {
 /** Applies one server-authoritative controller state to both control surfaces. */
 function applyMachineStatus(machine) {
   const connected = machine?.connected === true;
+  currentMachineConnected = connected;
   const state = connected && typeof machine.state === 'string' ? machine.state : 'Unavailable';
   const stateToken = state.trim().toLowerCase().split(/[^a-z0-9]+/, 1)[0] || 'unknown';
   currentMachineState = state;
@@ -566,6 +576,7 @@ function applyMachineStatus(machine) {
   coordinateSystemElement.textContent = connected && typeof machine.coordinate_system === 'string'
     ? machine.coordinate_system
     : '—';
+  updateMdiAvailability();
   renderDeviceStatus();
 }
 
@@ -589,6 +600,146 @@ async function loadMachineStatus() {
     applyMachineStatus({connected: false, state: 'Unavailable', jog_available: false, unlock_available: false});
   } finally {
     machineStatusRequestActive = false;
+  }
+}
+
+const consoleSourcePresentation = Object.freeze({
+  tcp: {
+    label: 'TCP',
+    paths: ['M2.5 3.25h11v7.5h-11z', 'M5.25 13h5.5', 'M8 10.75V13'],
+  },
+  usb: {
+    label: 'USB',
+    paths: ['M8 13V3', 'M8 6.25l-3-2.5', 'M8 9l3-2.25', 'M5 3.75h-2v-2', 'M11 5.75l2 1-2 1z'],
+    circles: [[8, 13, 1]],
+  },
+  web: {
+    label: 'Web',
+    paths: ['M2.25 3h11.5v10h-11.5z', 'M2.25 6h11.5'],
+    circles: [[4.25, 4.5, .45], [6, 4.5, .45]],
+  },
+  controller: {
+    label: 'LPC',
+    paths: ['M4 4h8v8H4z', 'M6.25 6.25h3.5v3.5h-3.5z', 'M1.75 5.5H4', 'M1.75 8H4', 'M1.75 10.5H4', 'M12 5.5h2.25', 'M12 8h2.25', 'M12 10.5h2.25', 'M5.5 1.75V4', 'M8 1.75V4', 'M10.5 1.75V4', 'M5.5 12v2.25', 'M8 12v2.25', 'M10.5 12v2.25'],
+  },
+});
+
+/** Creates one dependency-free source icon from the local 16 px visual system. */
+function createConsoleSourceIcon(source) {
+  const namespace = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(namespace, 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  for (const data of source.paths ?? []) {
+    const path = document.createElementNS(namespace, 'path');
+    path.setAttribute('d', data);
+    svg.append(path);
+  }
+  for (const [cx, cy, radius] of source.circles ?? []) {
+    const circle = document.createElementNS(namespace, 'circle');
+    circle.setAttribute('cx', cx);
+    circle.setAttribute('cy', cy);
+    circle.setAttribute('r', radius);
+    svg.append(circle);
+  }
+  return svg;
+}
+
+/** Describes only the source and session evidence carried by a console event. */
+function consoleSourceDetails(event) {
+  if (event.source === 'tcp') {
+    const address = event.peer_address ? `IP ${event.peer_address}` : 'IP unavailable';
+    return `TCP client · ${address} · connection slot ${Number(event.slot) + 1} · session ${event.generation}`;
+  }
+  if (event.source === 'usb') return 'USB client · fixed USB transport session';
+  if (event.source === 'controller') return 'Controller response · broadcast to connected clients';
+  return 'Web UI command · HTTP has no persistent machine-protocol session';
+}
+
+/** Adds one cross-transport event without interpreting acceptance as execution. */
+function appendMachineConsoleEvent(event) {
+  const source = consoleSourcePresentation[event.source] ?? consoleSourcePresentation.controller;
+  const entry = document.createElement('div');
+  entry.className = `console-entry console-source-${event.source in consoleSourcePresentation ? event.source : 'controller'}`;
+
+  const marker = document.createElement('span');
+  marker.className = 'console-source-icon';
+  marker.append(createConsoleSourceIcon(source));
+  marker.title = consoleSourceDetails(event);
+  marker.setAttribute('role', 'img');
+  marker.setAttribute('aria-label', marker.title);
+  marker.tabIndex = 0;
+
+  const label = document.createElement('span');
+  label.className = 'console-source-label';
+  label.textContent = source.label;
+  const direction = document.createElement('span');
+  direction.className = 'console-direction';
+  direction.textContent = event.direction === 'response' ? '←' : '→';
+  const payload = document.createElement('span');
+  payload.className = 'console-text';
+  payload.textContent = `${event.type ?? ''} ${event.text ?? ''}`.trimEnd();
+  if (event.truncated === true) {
+    const notice = document.createElement('span');
+    notice.className = 'console-truncated';
+    notice.textContent = ' … [truncated]';
+    payload.append(notice);
+  }
+  entry.append(marker, label, direction, payload);
+  machineConsole.append(entry);
+}
+
+/** Polls the ESP32's bounded, non-persistent machine activity history. */
+async function loadMachineConsole() {
+  if (machineConsoleRequestActive) return;
+  machineConsoleRequestActive = true;
+  const shouldFollow = machineConsole.scrollHeight - machineConsole.scrollTop
+    <= machineConsole.clientHeight + 24;
+  try {
+    const result = await json(`${api.console}?after=${machineConsoleSequence}`);
+    const events = Array.isArray(result.events) ? result.events : [];
+    if (events.length > 0 && machineConsole.querySelector('.console-empty')) {
+      machineConsole.replaceChildren();
+    }
+    for (const event of events) appendMachineConsoleEvent(event);
+    const latest = Number(result.latest_sequence);
+    if (Number.isFinite(latest)) machineConsoleSequence = Math.max(machineConsoleSequence, latest);
+    while (machineConsole.children.length > 120) machineConsole.firstElementChild?.remove();
+    if (shouldFollow && events.length > 0) machineConsole.scrollTop = machineConsole.scrollHeight;
+  } catch {
+    if (machineConsole.querySelector('.console-empty')) {
+      machineConsole.querySelector('.console-empty').textContent = 'Machine activity is temporarily unavailable.';
+    }
+  } finally {
+    machineConsoleRequestActive = false;
+  }
+}
+
+function updateMdiAvailability() {
+  mdiSend.disabled = !currentMachineConnected || mdiCommand.value.trim().length === 0;
+}
+
+/** Sends one explicit line to controller output capacity; acceptance is not execution. */
+async function sendMdiCommand() {
+  const command = mdiCommand.value;
+  mdiStatus.textContent = 'Sending command…';
+  mdiSend.disabled = true;
+  try {
+    const response = await fetch(api.console, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({command}),
+    });
+    const body = await response.text();
+    if (!response.ok) throw new Error(body || `HTTP ${response.status}`);
+    mdiCommand.value = '';
+    mdiStatus.textContent = 'Command accepted for controller output';
+    await loadMachineConsole();
+  } catch (error) {
+    mdiStatus.textContent = `Command rejected: ${error.message}`;
+  } finally {
+    updateMdiAvailability();
   }
 }
 
@@ -765,6 +916,7 @@ async function load() {
     loadDeviceDetails(),
     requestMachineIdentity().catch(() => {}),
     loadMachineStatus(),
+    loadMachineConsole(),
   ]);
 }
 
@@ -819,6 +971,19 @@ resetDialog.addEventListener('close', () => {
   );
 });
 
+mdiCommand.addEventListener('input', updateMdiAvailability);
+mdiForm.addEventListener('submit', event => {
+  event.preventDefault();
+  if (!mdiSend.disabled) sendMdiCommand();
+});
+document.querySelector('#clear-console').addEventListener('click', () => {
+  machineConsole.replaceChildren();
+  const emptyMessage = document.createElement('p');
+  emptyMessage.className = 'console-empty';
+  emptyMessage.textContent = 'Display cleared. Waiting for new machine activity…';
+  machineConsole.append(emptyMessage);
+});
+
 document.querySelector('#table-view-button').addEventListener('click', () => switchSettingsView('table'));
 document.querySelector('#raw-view-button').addEventListener('click', () => switchSettingsView('raw'));
 advancedMode.addEventListener('change', updateState);
@@ -862,24 +1027,40 @@ function updateUploadAvailability(form) {
   button.disabled = uploading || !fileInput.files[0];
 }
 
+/** Bounds one restart probe so a stale browser connection cannot stall polling. */
+async function restartProbe(probe, timeoutMilliseconds = 2000) {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), timeoutMilliseconds);
+  try {
+    return await probe(controller.signal);
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
 /** Reads the current boot marker without accepting a cached API response. */
 async function readBootId() {
-  const response = await fetch(api.firmwareInfo, {cache: 'no-store'});
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const identity = await response.json();
+  const identity = await restartProbe(async signal => {
+    const response = await fetch(api.firmwareInfo, {cache: 'no-store', signal});
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.json();
+  });
   return typeof identity.boot_id === 'string' ? identity.boot_id : null;
 }
 
 /** Verifies that both the Web UI document and its application script are served. */
 async function webUiIsReady() {
-  const [documentResponse, scriptResponse] = await Promise.all([
-    fetch('/', {cache: 'no-store'}),
-    fetch('/app.js', {cache: 'no-store'}),
-  ]);
-  if (!documentResponse.ok || !scriptResponse.ok) return false;
   const [documentText, scriptText] = await Promise.all([
-    documentResponse.text(),
-    scriptResponse.text(),
+    restartProbe(async signal => {
+      const response = await fetch('/', {cache: 'no-store', signal});
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.text();
+    }),
+    restartProbe(async signal => {
+      const response = await fetch('/app.js', {cache: 'no-store', signal});
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.text();
+    }),
   ]);
   return documentText.includes('<script src="/app.js" defer>')
     && scriptText.includes('const api = Object.freeze');
@@ -993,3 +1174,4 @@ document.querySelectorAll('.update-card').forEach(form => {
 
 load();
 window.setInterval(loadMachineStatus, 1000);
+window.setInterval(loadMachineConsole, 750);

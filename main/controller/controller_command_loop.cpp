@@ -8,6 +8,7 @@
 #include "play_runtime_state.hpp"
 #include "runtime_status_adapter.hpp"
 #include "runtime_play_observer.hpp"
+#include "machine_console_adapter.hpp"
 #include "wall_clock_adapter.hpp"
 #include "wall_clock_command_dispatcher.hpp"
 #include "serial_number_adapter.hpp"
@@ -268,6 +269,7 @@ void controller_command_task(void*) {
         for (const auto& frame : frames) {
             activity_monitor.record_valid_frame(
                 static_cast<std::uint64_t>(esp_timer_get_time() / 1000LL));
+            observe_controller_machine_response(frame);
             const auto route = shared_host_router().from_controller(frame);
             if (route.has(firmware::application::RouteTarget::broadcast)) {
                 const auto admission = admit_host_broadcast(

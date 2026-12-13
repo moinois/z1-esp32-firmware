@@ -9,6 +9,7 @@ idf_component_register(
         "hardware_adapter_factory.cpp"
         "configuration/configuration_file_store.cpp"
         "media/http_server_adapter.cpp"
+        "media/machine_console_adapter.cpp"
         "media/camera_adapter.cpp"
         "media/camera_settings_adapter.cpp"
         "media/recording_file_adapter.cpp"

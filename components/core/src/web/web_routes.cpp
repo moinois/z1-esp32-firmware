@@ -10,6 +10,7 @@ constexpr std::string_view camera_resolution_path = "/api/camera/resolution";
 constexpr std::string_view firmware_info_path = "/api/firmware/info";
 constexpr std::string_view wifi_diagnostics_path = "/api/wifi/diagnostics";
 constexpr std::string_view machine_path = "/api/machine";
+constexpr std::string_view machine_console_path = "/api/console";
 constexpr std::string_view configuration_path = "/api/config";
 constexpr std::string_view raw_configuration_path = "/api/config/raw";
 constexpr std::string_view gcodes_path = "/api/gcodes";
@@ -26,6 +27,7 @@ HttpRoute select_main_http_route(std::string_view method,
     const std::string_view path = http_uri_path(complete_uri);
     if (method == "POST") {
         if (path == machine_path) return HttpRoute::machine;
+        if (path == machine_console_path) return HttpRoute::machine_console;
         if (path == gcode_file_path) return HttpRoute::gcode_file;
         if (path == configuration_path) {
             return HttpRoute::configuration;
@@ -54,6 +56,7 @@ HttpRoute select_main_http_route(std::string_view method,
             return HttpRoute::wifi_diagnostics;
         }
         if (path == machine_path) return HttpRoute::machine;
+        if (path == machine_console_path) return HttpRoute::machine_console;
         if (path == configuration_path) {
             return HttpRoute::configuration;
         }

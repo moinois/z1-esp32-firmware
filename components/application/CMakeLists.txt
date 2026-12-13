@@ -8,6 +8,7 @@ set(APPLICATION_SOURCES
     src/camera/camera_resolution_endpoint.cpp
     src/web/static_file_server.cpp
     src/web/machine_control.cpp
+    src/web/machine_console.cpp
     src/web/web_volume_startup.cpp
     src/provisioning/ble_provisioning.cpp
     src/provisioning/blufi_advertising.cpp

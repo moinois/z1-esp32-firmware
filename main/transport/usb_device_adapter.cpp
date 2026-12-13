@@ -49,6 +49,7 @@
 #include "core/protocol/text.hpp"
 #include "core/protocol/frame.hpp"
 #include "controller_command_loop.hpp"
+#include "machine_console_adapter.hpp"
 #include "canopen_target_service.hpp"
 #include "tcp_control_adapter.hpp"
 #include "tcp_discovery_adapter.hpp"
@@ -1471,6 +1472,7 @@ void consume_received_bytes(const std::uint8_t* bytes, std::size_t size) {
         protocol_state.valid_frame_received();
         firmware::target::set_host_output_usb_active(
             protocol_state.can_send());
+        observe_host_machine_command(usb_host_identity, frame);
         if (frame.type == firmware::core::protocol::file_command ||
             (frame.type >= firmware::core::protocol::file_md5 &&
              frame.type <= firmware::core::protocol::file_retry)) {

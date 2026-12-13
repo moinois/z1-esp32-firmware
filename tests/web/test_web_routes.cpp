@@ -18,6 +18,10 @@ TEST_CASE(web_003_main_routes_match_case_sensitive_paths_and_methods) {
                HttpRoute::machine);
     REQUIRE_EQ(select_main_http_route("POST", "/api/machine"),
                HttpRoute::machine);
+    REQUIRE_EQ(select_main_http_route("GET", "/api/console?after=12"),
+               HttpRoute::machine_console);
+    REQUIRE_EQ(select_main_http_route("POST", "/api/console"),
+               HttpRoute::machine_console);
     REQUIRE_EQ(select_main_http_route("GET", "/api/config"),
                HttpRoute::configuration);
     REQUIRE_EQ(select_main_http_route("POST", "/api/config?source=ui"),

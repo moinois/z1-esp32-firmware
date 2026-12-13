@@ -6,6 +6,7 @@
 #include "usb_device_adapter.hpp"
 #include "controller_command_loop.hpp"
 #include "runtime_status_adapter.hpp"
+#include "machine_console_adapter.hpp"
 
 #include "esp_err.h"
 #include "esp_http_server.h"
@@ -21,6 +22,7 @@
 
 #include "application/web/web_config.hpp"
 #include "application/web/machine_control.hpp"
+#include "application/web/machine_console.hpp"
 #include "application/web/static_file_server.hpp"
 #include "application/playback/preview_socket_input.hpp"
 #include "core/web/web_static.hpp"
@@ -60,6 +62,8 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cerrno>
+#include <cstdlib>
 #include <new>
 #include <cstdio>
 #include <cstdint>
@@ -1056,6 +1060,153 @@ esp_err_t machine_post_handler(httpd_req_t* request) {
         httpd_resp_set_status(request, "503 Service Unavailable");
         return httpd_resp_sendstr(request, "Controller command queue unavailable");
     }
+    observe_web_machine_command(*frame);
+    httpd_resp_set_type(request, "application/json");
+    return httpd_resp_sendstr(request, "{\"status\":\"accepted\"}");
+}
+
+const char* machine_console_source_name(
+    firmware::application::MachineConsoleSource source) {
+    switch (source) {
+        case firmware::application::MachineConsoleSource::tcp: return "tcp";
+        case firmware::application::MachineConsoleSource::usb: return "usb";
+        case firmware::application::MachineConsoleSource::web: return "web";
+        case firmware::application::MachineConsoleSource::controller:
+            return "controller";
+    }
+    return "unknown";
+}
+
+std::optional<std::uint64_t> machine_console_after(httpd_req_t* request) {
+    const std::size_t length = httpd_req_get_url_query_len(request);
+    if (length == 0U) return 0U;
+    if (length >= 64U) return std::nullopt;
+    std::array<char, 64U> query{};
+    if (httpd_req_get_url_query_str(request, query.data(), query.size()) !=
+        ESP_OK) {
+        return std::nullopt;
+    }
+    std::array<char, 24U> value{};
+    if (httpd_query_key_value(query.data(), "after", value.data(), value.size()) !=
+        ESP_OK) {
+        return 0U;
+    }
+    errno = 0;
+    char* end = nullptr;
+    const unsigned long long parsed = std::strtoull(value.data(), &end, 10);
+    if (errno != 0 || end == value.data() || *end != '\0') return std::nullopt;
+    return static_cast<std::uint64_t>(parsed);
+}
+
+esp_err_t machine_console_get_handler(httpd_req_t* request) {
+    const auto after = machine_console_after(request);
+    if (!after.has_value()) {
+        httpd_resp_set_status(request, "400 Bad Request");
+        return httpd_resp_sendstr(request, "Invalid console sequence");
+    }
+    const auto events = machine_console_events_after(*after);
+    cJSON* root = cJSON_CreateObject();
+    cJSON* items = root == nullptr ? nullptr : cJSON_AddArrayToObject(root, "events");
+    bool valid = root != nullptr && items != nullptr &&
+                 cJSON_AddNumberToObject(root, "latest_sequence",
+                                         latest_machine_console_sequence()) != nullptr;
+    for (const auto& event : events) {
+        cJSON* item = valid ? cJSON_CreateObject() : nullptr;
+        char type[5]{};
+        std::snprintf(type, sizeof(type), "0x%02X",
+                      static_cast<unsigned>(event.frame_type));
+        valid = item != nullptr &&
+                cJSON_AddNumberToObject(item, "sequence", event.sequence) != nullptr &&
+                cJSON_AddNumberToObject(item, "milliseconds", event.milliseconds) != nullptr &&
+                cJSON_AddStringToObject(item, "source",
+                                        machine_console_source_name(event.source)) != nullptr &&
+                cJSON_AddStringToObject(
+                    item, "direction",
+                    event.direction ==
+                            firmware::application::MachineConsoleDirection::request
+                        ? "request"
+                        : "response") != nullptr &&
+                cJSON_AddNumberToObject(item, "slot", event.slot) != nullptr &&
+                cJSON_AddNumberToObject(item, "generation", event.generation) != nullptr &&
+                cJSON_AddStringToObject(item, "peer_address",
+                                        event.peer_address.c_str()) != nullptr &&
+                cJSON_AddStringToObject(item, "type", type) != nullptr &&
+                cJSON_AddStringToObject(item, "text", event.text.c_str()) != nullptr &&
+                cJSON_AddBoolToObject(item, "truncated", event.truncated) != nullptr;
+        if (!valid) {
+            cJSON_Delete(item);
+            break;
+        }
+        cJSON_AddItemToArray(items, item);
+    }
+    if (!valid) {
+        cJSON_Delete(root);
+        httpd_resp_set_status(request, "500 Internal Server Error");
+        return httpd_resp_sendstr(request, "Console response allocation failed");
+    }
+    char* rendered = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    if (rendered == nullptr) {
+        httpd_resp_set_status(request, "500 Internal Server Error");
+        return httpd_resp_sendstr(request, "Console response allocation failed");
+    }
+    httpd_resp_set_type(request, "application/json");
+    const esp_err_t result = httpd_resp_sendstr(request, rendered);
+    cJSON_free(rendered);
+    return result;
+}
+
+esp_err_t machine_console_post_handler(httpd_req_t* request) {
+    if (!machine_request_is_json(request)) {
+        httpd_resp_set_status(request, "415 Unsupported Media Type");
+        return httpd_resp_sendstr(request, "MDI requires application/json");
+    }
+    if (request->content_len <= 0 ||
+        request->content_len >
+            static_cast<int>(maximum_machine_control_request_size)) {
+        httpd_resp_set_status(request, "413 Payload Too Large");
+        return httpd_resp_sendstr(request, "MDI request is too large");
+    }
+    std::vector<char> body(static_cast<std::size_t>(request->content_len));
+    std::size_t received = 0U;
+    while (received < body.size()) {
+        const int count = httpd_req_recv(
+            request, body.data() + received, body.size() - received);
+        if (count <= 0) {
+            httpd_resp_set_status(request, "400 Bad Request");
+            return httpd_resp_sendstr(request, "Incomplete MDI request");
+        }
+        received += static_cast<std::size_t>(count);
+    }
+    cJSON* root = cJSON_ParseWithLength(body.data(), body.size());
+    cJSON* command = root == nullptr
+                         ? nullptr
+                         : cJSON_GetObjectItemCaseSensitive(root, "command");
+    const auto frame = cJSON_IsString(command) && command->valuestring != nullptr
+                           ? firmware::application::make_machine_mdi_frame(
+                                 command->valuestring)
+                           : std::nullopt;
+    cJSON_Delete(root);
+    if (!frame.has_value()) {
+        httpd_resp_set_status(request, "400 Bad Request");
+        return httpd_resp_sendstr(
+            request, "MDI command must be one nonempty line of at most 128 bytes");
+    }
+    if (!observed_machine_state().first) {
+        httpd_resp_set_status(request, "409 Conflict");
+        return httpd_resp_sendstr(
+            request, "MDI requires an observed controller connection");
+    }
+    if (machine_control_transfer_active()) {
+        httpd_resp_set_status(request, "409 Conflict");
+        return httpd_resp_sendstr(
+            request, "MDI is unavailable during controller transfer");
+    }
+    if (!enqueue_generated_controller_frame(*frame)) {
+        httpd_resp_set_status(request, "503 Service Unavailable");
+        return httpd_resp_sendstr(request, "Controller command queue unavailable");
+    }
+    observe_web_machine_command(*frame);
     httpd_resp_set_type(request, "application/json");
     return httpd_resp_sendstr(request, "{\"status\":\"accepted\"}");
 }
@@ -1614,6 +1765,18 @@ void register_main_handlers(httpd_handle_t handle) {
         .handler = machine_post_handler,
         .user_ctx = nullptr,
     };
+    static const httpd_uri_t machine_console_get_uri{
+        .uri = "/api/console",
+        .method = HTTP_GET,
+        .handler = machine_console_get_handler,
+        .user_ctx = nullptr,
+    };
+    static const httpd_uri_t machine_console_post_uri{
+        .uri = "/api/console",
+        .method = HTTP_POST,
+        .handler = machine_console_post_handler,
+        .user_ctx = nullptr,
+    };
     static const httpd_uri_t configuration_get_uri{
         .uri = "/api/config",
         .method = HTTP_GET,
@@ -1660,6 +1823,8 @@ void register_main_handlers(httpd_handle_t handle) {
     httpd_register_uri_handler(handle, &wifi_diagnostics_uri);
     httpd_register_uri_handler(handle, &machine_get_uri);
     httpd_register_uri_handler(handle, &machine_post_uri);
+    httpd_register_uri_handler(handle, &machine_console_get_uri);
+    httpd_register_uri_handler(handle, &machine_console_post_uri);
     httpd_register_uri_handler(handle, &configuration_get_uri);
     httpd_register_uri_handler(handle, &configuration_post_uri);
     httpd_register_uri_handler(handle, &configuration_raw_get_uri);

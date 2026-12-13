@@ -34,7 +34,7 @@ struct HttpServerConfig {
 };
 
 inline constexpr HttpServerConfig main_http_server{
-    80U, 32768U, 10U, 12U, 5U, 5U, 5U, true, false, false, true,
+    80U, 32768U, 10U, 14U, 5U, 5U, 5U, true, false, false, true,
     false, false, false, false};
 inline constexpr HttpServerConfig video_http_server{
     82U, 32764U, 7U, 2U, 5U, 5U, 10U, false, false, false, true,
