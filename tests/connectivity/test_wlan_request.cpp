@@ -22,8 +22,8 @@ TEST_CASE(wlan_request_parses_connect_and_disconnect_precedence) {
 
 TEST_CASE(wlan_request_parses_save_credentials) {
     const auto save = firmware::application::parse_wlan_request(
-        "wlan -s Away SailWithMe");
+        "wlan -s TestNetwork TestPassword");
     REQUIRE_EQ(save.kind, firmware::application::WlanRequestKind::save);
-    REQUIRE_EQ(save.ssid, "Away");
-    REQUIRE_EQ(save.password, "SailWithMe");
+    REQUIRE_EQ(save.ssid, "TestNetwork");
+    REQUIRE_EQ(save.password, "TestPassword");
 }

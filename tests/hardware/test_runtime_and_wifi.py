@@ -34,35 +34,33 @@ def _directory_snapshot(client, path: bytes) -> bytes:
 
 @pytest.mark.hardware
 @pytest.mark.readonly
-@pytest.mark.usb
 @pytest.mark.requirement("RUN-010")
 @pytest.mark.requirement("RUN-040")
-def test_usb_runtime_and_serial_reads(usb_client) -> None:
+def test_runtime_and_serial_reads(protocol_client) -> None:
     assert b"sys-time-data" in _payloads(
-        usb_client.exchange(GENERAL_COMMAND, b"sys-time", 4.0)
+        protocol_client.exchange(GENERAL_COMMAND, b"sys-time", 4.0)
     )
-    assert usb_client.exchange(GENERAL_COMMAND, b"sn-get", 4.0)
+    assert protocol_client.exchange(GENERAL_COMMAND, b"sn-get", 4.0)
 
 
 @pytest.mark.hardware
 @pytest.mark.mutating
-@pytest.mark.usb
 @pytest.mark.sd
 @pytest.mark.requirement("REC-001")
 @pytest.mark.requirement("REC-002")
-def test_usb_recording_control_stays_inactive_and_stops_while_idle(
-    usb_client, sd_fixture
+def test_recording_control_stays_inactive_and_stops_while_idle(
+    protocol_client, sd_fixture
 ) -> None:
     """Proves an idle machine accepts M951 without creating an AVI segment."""
 
-    status = usb_client.exchange(SINGLE_COMMAND, b"?", 4.0)
+    status = protocol_client.exchange(SINGLE_COMMAND, b"?", 4.0)
     snapshots = [frame.payload for frame in status if frame.frame_type == 0x81]
     if not snapshots or not snapshots[-1].startswith(b"<Idle|"):
         pytest.skip("recording control requires an idle physical machine")
 
-    videos_before = _directory_snapshot(usb_client, b"/sd/videos")
+    videos_before = _directory_snapshot(protocol_client, b"/sd/videos")
     try:
-        started = usb_client.exchange(GENERAL_COMMAND, b"M951", 4.0)
+        started = protocol_client.exchange(GENERAL_COMMAND, b"M951", 4.0)
         assert any(
             frame.frame_type == GENERAL_COMMAND and frame.payload == b"ok\n"
             for frame in started
@@ -71,15 +69,15 @@ def test_usb_recording_control_stays_inactive_and_stops_while_idle(
         # board remains idle. The directory must remain byte-for-byte stable.
         deadline = time.monotonic() + 2.0
         while time.monotonic() < deadline:
-            current = usb_client.exchange(SINGLE_COMMAND, b"?", 4.0)
+            current = protocol_client.exchange(SINGLE_COMMAND, b"?", 4.0)
             current_snapshots = [
                 frame.payload for frame in current if frame.frame_type == 0x81
             ]
             assert current_snapshots and current_snapshots[-1].startswith(b"<Idle|")
             time.sleep(0.2)
-        assert _directory_snapshot(usb_client, b"/sd/videos") == videos_before
+        assert _directory_snapshot(protocol_client, b"/sd/videos") == videos_before
     finally:
-        stopped = usb_client.exchange(GENERAL_COMMAND, b"M952", 4.0)
+        stopped = protocol_client.exchange(GENERAL_COMMAND, b"M952", 4.0)
         assert any(
             frame.frame_type == GENERAL_COMMAND and frame.payload == b"ok\n"
             for frame in stopped
@@ -88,29 +86,28 @@ def test_usb_recording_control_stays_inactive_and_stops_while_idle(
 
 @pytest.mark.hardware
 @pytest.mark.readonly
-@pytest.mark.usb
 @pytest.mark.wifi
 @pytest.mark.requirement("NET-030")
-def test_usb_wifi_scan_returns_bounded_response(usb_client, tcp_host: str) -> None:
+def test_wifi_scan_returns_bounded_response(protocol_client, tcp_host: str) -> None:
     def abort_if_stuck(_signum, _frame):
-        raise TimeoutError("USB WLAN scan exceeded its 30-second budget")
+        raise TimeoutError("WLAN scan exceeded its 30-second budget")
 
     previous_handler = signal.signal(signal.SIGALRM, abort_if_stuck)
     signal.setitimer(signal.ITIMER_REAL, 30.0)
     try:
-        _test_usb_wifi_scan_returns_bounded_response(usb_client, tcp_host)
+        _test_wifi_scan_returns_bounded_response(protocol_client, tcp_host)
     finally:
         signal.setitimer(signal.ITIMER_REAL, 0)
         signal.signal(signal.SIGALRM, previous_handler)
 
 
-def _test_usb_wifi_scan_returns_bounded_response(usb_client, tcp_host: str) -> None:
-    frames = usb_client.exchange(GENERAL_COMMAND, b"wlan", 15.0)
+def _test_wifi_scan_returns_bounded_response(protocol_client, tcp_host: str) -> None:
+    frames = protocol_client.exchange(GENERAL_COMMAND, b"wlan", 15.0)
     assert frames
     assert sum(len(frame.payload) for frame in frames) <= 1024
 
     # A physical station scan can briefly defer new TCP handshakes even after
-    # its USB response has been queued. Prove bounded service recovery here so
+    # its protocol response has been queued. Prove bounded recovery here so
     # the immediately following cross-transport case does not inherit scan
     # settling time and report it as an ownership failure.
     deadline = time.monotonic() + 10.0

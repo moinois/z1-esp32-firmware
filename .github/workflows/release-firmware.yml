@@ -110,7 +110,7 @@ jobs:
             exit 1
           fi
 
-      - name: Encode firmware version
+      - name: Verify configured firmware version
         id: version
         shell: bash
         env:
@@ -119,20 +119,13 @@ jobs:
           set -euo pipefail
 
           VERSION_CORE="${VERSION%%[-+]*}"
-          IFS=. read -r MAJOR MINOR PATCH <<< "$VERSION_CORE"
-
-          MAJOR=$((10#$MAJOR))
-          MINOR=$((10#$MINOR))
-          PATCH=$((10#$PATCH))
-
-          if (( MAJOR > 255 || MINOR > 255 || PATCH > 255 )); then
-            echo "::error::Version components must fit in one byte"
+          CONFIGURED_VERSION="$(python3 tools/firmware_version.py --format numeric)"
+          if [[ "$VERSION_CORE" != "$CONFIGURED_VERSION" ]]; then
+            echo "::error::Release version $VERSION_CORE does not match configured firmware version $CONFIGURED_VERSION"
             exit 1
           fi
 
-          ENCODED=$(( (MAJOR << 16) | (MINOR << 8) | PATCH ))
-          printf -v ENCODED_HEX '0x%08X' "$ENCODED"
-          echo "encoded=$ENCODED_HEX" >> "$GITHUB_OUTPUT"
+          echo "encoded=$(python3 tools/firmware_version.py --format encoded)" >> "$GITHUB_OUTPUT"
 
       - name: Determine GitHub release classification
         id: policy
@@ -288,15 +281,12 @@ jobs:
 
       - name: Build and package live firmware
         shell: bash
-        env:
-          MAINBOARD_VERSION: ${{ needs.prepare.outputs.encoded_version }}
         run: |
           set -euo pipefail
           source /opt/esp/idf/export.sh
           python3 tools/build_firmware.py \
             --live \
             --release \
-            --mainboard-version "$MAINBOARD_VERSION" \
             --build-dir build
 
       - name: Prepare and verify release assets

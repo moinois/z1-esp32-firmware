@@ -131,11 +131,11 @@ fixture-gated.
 | Test group | What it verifies | Requirements |
 |---|---|---|
 | <code>tests/<wbr>diagnostics/<wbr>test_*diagnostic*.cpp</code> | Record formatting, timestamps, bounded capture, rotation, shutdown drain, filesystem/controller/update/playback diagnostics, and BLUFI custom-data records. | [DIAG-001](https://github.com/f355/esp32_cnc_spec/blob/main/13-diagnostic-output.md#diag-001)–[DIAG-044](https://github.com/f355/esp32_cnc_spec/blob/main/13-diagnostic-output.md#diag-044), [LOG-001](https://github.com/f355/esp32_cnc_spec/blob/main/06-storage-and-configuration.md#log-001)–[LOG-013](https://github.com/f355/esp32_cnc_spec/blob/main/06-storage-and-configuration.md#log-013) |
-| <code>tests/<wbr>hardware/<wbr>test_ble_blufi.py<wbr>::<wbr>test_blufi_custom_data_is_mirrored_to_physical_sd_log</code> | Sends acknowledged custom data over physical BLE and verifies the exact required informational records through the opt-in SD diagnostic mirror. | [DIAG-025](https://github.com/f355/esp32_cnc_spec/blob/main/13-diagnostic-output.md#diag-025) |
+| <code>tests/<wbr>hardware/<wbr>test_ble_blufi.py<wbr>::<wbr>test_blufi_custom_data_is_mirrored_to_physical_sd_log</code> | Sends acknowledged custom data over physical BLE, verifies the exact required informational records through the opt-in SD diagnostic mirror, and restores the prior log contents or absence. | [DIAG-025](https://github.com/f355/esp32_cnc_spec/blob/main/13-diagnostic-output.md#diag-025) |
 | <code>tests/<wbr>hardware/<wbr>test_physical_camera.py<wbr>::<wbr>test_physical_camera_second_live_client_receives_exact_preemption</code> | Streams real JPEG frames on two sockets and verifies atomic ownership transfer plus the exact old-owner preemption JSON. | [LIVE-006](https://github.com/f355/esp32_cnc_spec/blob/main/08-media-and-web.md#live-006), [MEDIA-003](https://github.com/f355/esp32_cnc_spec/blob/main/08-media-and-web.md#media-003), [MEDIA-005](https://github.com/f355/esp32_cnc_spec/blob/main/08-media-and-web.md#media-005) |
 | <code>tests/<wbr>hardware/<wbr>test_runtime_and_wifi.py<wbr>::<wbr>test_station_disconnect_event_is_observed_and_automatically_recovers</code> | Disconnects station Wi-Fi over USB, observes the physical disconnect/address counters, and requires automatic HTTP recovery. | [DISC-004](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#disc-004), [NET-020](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#net-020) |
 | <code>tests/<wbr>hardware/<wbr>test_diagnostics.py</code> | Physical boot/reset diagnostic output and fatal-signature rejection. | [BOOT-001](https://github.com/f355/esp32_cnc_spec/blob/main/01-hardware-and-startup.md#boot-001), [DIAG-001](https://github.com/f355/esp32_cnc_spec/blob/main/13-diagnostic-output.md#diag-001) |
-| <code>tests/<wbr>hardware/<wbr>test_sd_storage.py<wbr>::<wbr>test_serial_log_sentinel_mirrors_diagnostics</code> | Opt-in `/serial.log` mirror, flush, diagnostic content, and cleanup via production USB/SD paths. | [LOG-001](https://github.com/f355/esp32_cnc_spec/blob/main/06-storage-and-configuration.md#log-001), [LOG-006](https://github.com/f355/esp32_cnc_spec/blob/main/06-storage-and-configuration.md#log-006) |
+| <code>tests/<wbr>hardware/<wbr>test_sd_storage.py<wbr>::<wbr>test_serial_log_sentinel_mirrors_diagnostics</code> | Opt-in `/serial.log` mirror, flush, diagnostic content, and restoration of the prior file contents or absence through the production transfer path. | [LOG-001](https://github.com/f355/esp32_cnc_spec/blob/main/06-storage-and-configuration.md#log-001), [LOG-006](https://github.com/f355/esp32_cnc_spec/blob/main/06-storage-and-configuration.md#log-006) |
 
 ## Running the mapped suites
 
@@ -150,11 +150,13 @@ python3 -m pytest tools/tests -q
 Read-only HIL with live Wi-Fi/BLE and mock storage/camera/controller:
 
 ```sh
-Z1_HIL_HOST=192.168.8.119 Z1_HIL_MOCK_SD=1 \
-Z1_HIL_MOCK_CONTROLLER=1 Z1_HIL_MOCK_CAMERA=1 Z1_HIL_BLE=1 \
-Z1_HIL_WIFI_SSID=Away Z1_HIL_WIFI_PASSWORD=SailWithMe \
 python3 -m pytest tests/hardware -m 'hardware and not mutating and not destructive'
 ```
+
+The target, exact flashed mock profile, BLE capability, and any private network
+credentials are read from the Git-ignored `hil-config.env` described in
+[`hardware-testing.md`](hardware-testing.md). Process environment values may
+override individual entries for one run.
 
 Mutating and destructive cases require explicit opt-in environment variables;
 see [`hardware-testing.md`](hardware-testing.md). Reports from a run should be

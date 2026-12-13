@@ -12,15 +12,22 @@ from typing import Any, Dict, Iterator, List
 
 import pytest
 
+from tests.hardware.hil_config import (
+    load_hil_environment,
+    native_usb_fixture_enabled,
+)
 from tests.hardware.hil_protocol import (
+    ProtocolClient,
     TcpProtocolClient,
     UsbProtocolClient,
     find_native_usb_device,
+    select_protocol_transport,
 )
 from tests.hardware.hil_websocket import open_video_socket
 
 
 _native_usb_seen = False
+_hil_config = load_hil_environment()
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -40,13 +47,29 @@ def pytest_configure(config: pytest.Config) -> None:
     config._z1_hil_results = []  # type: ignore[attr-defined]
 
 
+def pytest_report_header() -> str:
+    """Reports the local configuration source without exposing its values."""
+
+    if not _hil_config.found:
+        return f"HIL configuration: {_hil_config.path} (not found)"
+    details = f"{len(_hil_config.loaded_keys)} setting(s) loaded"
+    if _hil_config.overridden_keys:
+        details += f", {len(_hil_config.overridden_keys)} process override(s)"
+    return f"HIL configuration: {_hil_config.path} ({details})"
+
+
 def pytest_collection_modifyitems(items: List[pytest.Item]) -> None:
     """Applies explicit environment gates to mutating and destructive cases."""
 
     allow_mutation = os.getenv("Z1_ALLOW_MUTATION") == "1"
     allow_destructive = os.getenv("Z1_ALLOW_DESTRUCTIVE") == "1"
+    allow_large_file = os.getenv("Z1_RUN_LARGE_FILE_UPLOAD") == "1"
     for item in items:
-        if item.get_closest_marker("destructive") and not allow_destructive:
+        if item.get_closest_marker("large_file") and not allow_large_file:
+            item.add_marker(pytest.mark.skip(
+                reason="large-file HIL requires Z1_RUN_LARGE_FILE_UPLOAD=1"
+            ))
+        elif item.get_closest_marker("destructive") and not allow_destructive:
             item.add_marker(pytest.mark.skip(
                 reason="destructive HIL test requires Z1_ALLOW_DESTRUCTIVE=1"
             ))
@@ -101,6 +124,15 @@ def usb_device() -> Iterator[Any]:
     """Provides a fresh handle because USB-reset tests invalidate old handles."""
 
     global _native_usb_seen
+    try:
+        usb_enabled = native_usb_fixture_enabled()
+    except ValueError as error:
+        pytest.fail(str(error))
+    if not usb_enabled:
+        pytest.skip(
+            "native USB is not declared for the selected network target; "
+            "set Z1_HIL_USB=1 only when it is the same device"
+        )
     device, reason = find_native_usb_device()
     if device is None and _native_usb_seen:
         deadline = time.monotonic() + 15.0
@@ -149,16 +181,44 @@ def physical_sd_fixture() -> None:
 
 
 @pytest.fixture
-def sd_client(request: pytest.FixtureRequest, tcp_host: str) -> Any:
-    """Uses native USB when present, otherwise an explicitly reachable TCP target."""
-    device, _ = find_native_usb_device()
-    if device is not None:
-        # Reuse this test's PyUSB interface. Opening a second handle to the same
-        # interface fails with "Access denied" on macOS.
-        return request.getfixturevalue("usb_client")
-    if os.getenv("Z1_HIL_HOST"):
-        return TcpProtocolClient(tcp_host)
-    pytest.skip("SD HIL requires native USB or an explicit Z1_HIL_HOST")
+def protocol_client(request: pytest.FixtureRequest) -> Iterator[ProtocolClient]:
+    """Selects one framed transport without changing protocol assertions.
+
+    ``auto`` prefers an explicitly addressed TCP target, then an already
+    enumerated native USB target, and finally TCP discovery. Tests that prove
+    USB behavior continue to request ``usb_client`` directly.
+    """
+
+    requested = os.getenv("Z1_HIL_TRANSPORT", "auto")
+    explicit_tcp = bool(os.getenv("Z1_HIL_HOST"))
+    device = None
+    if requested.lower() == "auto" and not explicit_tcp:
+        device, _ = find_native_usb_device()
+    try:
+        selected = select_protocol_transport(
+            requested,
+            explicit_tcp_host=explicit_tcp,
+            native_usb_available=device is not None,
+        )
+    except ValueError as error:
+        pytest.fail(str(error))
+
+    if selected == "usb":
+        yield request.getfixturevalue("usb_client")
+        return
+
+    client = TcpProtocolClient(request.getfixturevalue("tcp_host"))
+    try:
+        yield client
+    finally:
+        client.close()
+
+
+@pytest.fixture
+def sd_client(protocol_client: ProtocolClient) -> ProtocolClient:
+    """Retains the storage fixture name as an alias of the common client."""
+
+    return protocol_client
 
 
 @pytest.fixture(scope="session")

@@ -1,0 +1,16 @@
+/** @file @brief Build-generated firmware version identity. */
+#pragma once
+
+#include <cstdint>
+#include <string_view>
+
+namespace firmware::core::version {
+
+inline constexpr std::uint8_t major = @Z1_FIRMWARE_VERSION_MAJOR@U;
+inline constexpr std::uint8_t minor = @Z1_FIRMWARE_VERSION_MINOR@U;
+inline constexpr std::uint8_t revision = @Z1_FIRMWARE_VERSION_REVISION@U;
+inline constexpr std::uint32_t encoded = @Z1_FIRMWARE_VERSION_ENCODED@U;
+inline constexpr std::string_view text = "@Z1_FIRMWARE_VERSION_TEXT@";
+inline constexpr bool community = @Z1_FIRMWARE_VERSION_COMMUNITY_CPP@;
+
+}  // namespace firmware::core::version

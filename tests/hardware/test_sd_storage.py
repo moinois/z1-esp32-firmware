@@ -25,6 +25,7 @@ from tests.hardware.hil_file_transfer import (
     FILE_RETRY,
     FileTransferError,
     download_file,
+    temporary_file_replacement,
     upload_file,
 )
 from tools.wifi_provision_protocol import encode_frame
@@ -195,7 +196,6 @@ def test_directory_rename_is_visible_in_root_listing(sd_client, sd_fixture) -> N
 @pytest.mark.hardware
 @pytest.mark.mutating
 @pytest.mark.sd
-@pytest.mark.usb
 @pytest.mark.requirement("HFTU-001")
 @pytest.mark.requirement("HFTU-003")
 @pytest.mark.requirement("HFTU-004")
@@ -210,7 +210,7 @@ def test_directory_rename_is_visible_in_root_listing(sd_client, sd_fixture) -> N
 @pytest.mark.requirement("FILE-025")
 @pytest.mark.requirement("FILE-027")
 @pytest.mark.requirement("FILE-029")
-def test_file_roundtrip_md5_rename_and_delete(usb_client, sd_fixture) -> None:
+def test_file_roundtrip_md5_rename_and_delete(protocol_client, sd_fixture) -> None:
     """Exercises file transfer and cache lifecycle through real target storage."""
 
     assert os.environ["Z1_ALLOW_MUTATION"] == "1"
@@ -220,26 +220,26 @@ def test_file_roundtrip_md5_rename_and_delete(usb_client, sd_fixture) -> None:
     content = bytes((index * 37 + 11) & 0xFF for index in range(2500))
     digest = hashlib.md5(content).hexdigest().encode("ascii")
     try:
-        upload_file(usb_client, source, content, block_size=700)
-        md5_frames = usb_client.exchange(
+        upload_file(protocol_client, source, content, block_size=700)
+        md5_frames = protocol_client.exchange(
             GENERAL_COMMAND, f"md5sum {source}".encode("ascii"), 5.0
         )
         assert digest in _payload(md5_frames).lower()
-        assert download_file(usb_client, source) == content
+        assert download_file(protocol_client, source) == content
 
-        renamed = usb_client.exchange(
+        renamed = protocol_client.exchange(
             GENERAL_COMMAND,
             f"mv {source} {destination}".encode("ascii"),
             5.0,
         )
         assert b"renamed" in _payload(renamed).lower()
-        assert download_file(usb_client, destination) == content
+        assert download_file(protocol_client, destination) == content
     finally:
-        _remove(usb_client, destination)
-        _remove(usb_client, source)
+        _remove(protocol_client, destination)
+        _remove(protocol_client, source)
 
     with pytest.raises(FileTransferError, match="failed to open file"):
-        download_file(usb_client, destination)
+        download_file(protocol_client, destination)
 
 
 @pytest.mark.hardware
@@ -353,12 +353,11 @@ def test_large_tcp_upload_resumes_after_connection_loss(
 @pytest.mark.hardware
 @pytest.mark.mutating
 @pytest.mark.sd
-@pytest.mark.usb
 @pytest.mark.requirement("HFT-010")
 @pytest.mark.requirement("HFT-011")
 @pytest.mark.requirement("FILE-030")
 @pytest.mark.requirement("FILE-031")
-def test_gcodes_cache_and_ordinary_sd_names_are_independent(usb_client, sd_fixture) -> None:
+def test_gcodes_cache_and_ordinary_sd_names_are_independent(protocol_client, sd_fixture) -> None:
     """Checks G-code cache handling without remapping ordinary SD names."""
 
     assert os.environ["Z1_ALLOW_MUTATION"] == "1"
@@ -368,52 +367,47 @@ def test_gcodes_cache_and_ordinary_sd_names_are_independent(usb_client, sd_fixtu
     mapped_content = b"mapped-gcodes-token"
     embedded_content = b"ordinary-name-containing-gcode-text"
     try:
-        usb_client.exchange(GENERAL_COMMAND, b"mkdir /sd/gcodes", 5.0)
+        protocol_client.exchange(GENERAL_COMMAND, b"mkdir /sd/gcodes", 5.0)
         upload_file(
-            usb_client,
+            protocol_client,
             f"/sd/gcodes/{mapped_name}",
             mapped_content,
         )
-        assert download_file(usb_client, f"/sd/gcodes/{mapped_name}") == mapped_content
+        assert download_file(protocol_client, f"/sd/gcodes/{mapped_name}") == mapped_content
 
-        upload_file(usb_client, f"/sd/{embedded_name}", embedded_content)
-        assert download_file(usb_client, f"/sd/{embedded_name}") == embedded_content
+        upload_file(protocol_client, f"/sd/{embedded_name}", embedded_content)
+        assert download_file(protocol_client, f"/sd/{embedded_name}") == embedded_content
     finally:
-        _remove(usb_client, f"/sd/gcodes/{mapped_name}")
-        _remove(usb_client, f"/sd/{embedded_name}")
+        _remove(protocol_client, f"/sd/gcodes/{mapped_name}")
+        _remove(protocol_client, f"/sd/{embedded_name}")
 
 
 @pytest.mark.hardware
 @pytest.mark.mutating
 @pytest.mark.sd
-@pytest.mark.usb
 @pytest.mark.requirement("LOG-001")
 @pytest.mark.requirement("LOG-006")
-def test_serial_log_sentinel_mirrors_diagnostics(usb_client, sd_fixture) -> None:
+def test_serial_log_sentinel_mirrors_diagnostics(protocol_client, sd_fixture) -> None:
     """Enables the opt-in mirror and retrieves one generated SD diagnostic."""
 
     assert os.environ["Z1_ALLOW_MUTATION"] == "1"
-    try:
-        upload_file(usb_client, "/sd/serial.log", b"")
-        usb_client.exchange(
+    with temporary_file_replacement(protocol_client, "/sd/serial.log", b""):
+        protocol_client.exchange(
             GENERAL_COMMAND, b"md5sum /MISSING.BIN", timeout_seconds=5.0
         )
         time.sleep(0.2)
-        log = download_file(usb_client, "/sd/serial.log", verify_md5=False)
+        log = download_file(protocol_client, "/sd/serial.log", verify_md5=False)
         assert b"SD access failed" in log
         assert b"MISSING.BIN" in log
-    finally:
-        _remove(usb_client, "/sd/serial.log")
 
 
 @pytest.mark.hardware
 @pytest.mark.mutating
 @pytest.mark.sd
-@pytest.mark.usb
 @pytest.mark.requirement("HFTU-010")
 @pytest.mark.requirement("FILE-027")
 def test_cancelled_upload_removes_partial_file_and_md5_sidecar(
-    usb_client, sd_fixture
+    protocol_client, sd_fixture
 ) -> None:
     """Cancels after one block and requires all partially written artifacts gone."""
 
@@ -421,25 +415,25 @@ def test_cancelled_upload_removes_partial_file_and_md5_sidecar(
     path = f"/sd/C{uuid.uuid4().hex[:5].upper()}.BIN"
     content = bytes((index * 17 + 5) & 0xFF for index in range(1024))
     try:
-        usb_client.send_encoded(
+        protocol_client.send_encoded(
             encode_frame(FILE_COMMAND, f"upload {path}".encode("ascii"))
             + encode_frame(
                 FILE_MD5, hashlib.md5(content).hexdigest().encode("ascii")
             )
         )
-        assert _required_frame(usb_client.receive(4.0), FILE_GEOMETRY)
+        assert _required_frame(protocol_client.receive(4.0), FILE_GEOMETRY)
         assert _required_frame(
-            usb_client.exchange(FILE_GEOMETRY, (2).to_bytes(4, "big"), 4.0),
+            protocol_client.exchange(FILE_GEOMETRY, (2).to_bytes(4, "big"), 4.0),
             FILE_DATA,
         )
         assert _required_frame(
-            usb_client.exchange(
+            protocol_client.exchange(
                 FILE_DATA, (1).to_bytes(4, "big") + content, 4.0
             ),
             FILE_DATA,
         )
 
-        cancelled = usb_client.exchange(FILE_CANCEL, b"", 4.0)
+        cancelled = protocol_client.exchange(FILE_CANCEL, b"", 4.0)
         cancel = next(
             (frame for frame in cancelled if frame.frame_type == FILE_CANCEL),
             None,
@@ -447,15 +441,15 @@ def test_cancelled_upload_removes_partial_file_and_md5_sidecar(
         assert cancel is not None
         assert b"upload canceled" in cancel.payload.lower()
         with pytest.raises(FileTransferError, match="failed to open file"):
-            download_file(usb_client, path)
-        md5 = usb_client.exchange(
+            download_file(protocol_client, path)
+        md5 = protocol_client.exchange(
             GENERAL_COMMAND, f"md5sum {path}".encode("ascii"), 5.0
         )
         assert b"file not found" in _payload(md5).lower()
-        sidecars = usb_client.exchange(GENERAL_COMMAND, b"ls /.md5", 5.0)
+        sidecars = protocol_client.exchange(GENERAL_COMMAND, b"ls /.md5", 5.0)
         assert path[1:].encode("ascii") not in _payload(sidecars)
     finally:
-        _remove(usb_client, path)
+        _remove(protocol_client, path)
 
 
 @pytest.mark.hardware
@@ -504,11 +498,10 @@ def test_tcp_filesystem_query_during_usb_upload(
 @pytest.mark.hardware
 @pytest.mark.mutating
 @pytest.mark.sd
-@pytest.mark.usb
 @pytest.mark.requirement("HFTU-006")
 @pytest.mark.requirement("HFTU-010")
 def test_full_mock_volume_retries_and_recovers_after_cancel(
-    usb_client, sd_fixture
+    protocol_client, sd_fixture
 ) -> None:
     """Fills only the volatile mock volume, then frees the partial upload."""
 
@@ -519,13 +512,13 @@ def test_full_mock_volume_retries_and_recovers_after_cancel(
     block = bytes((index * 13 + 3) & 0xFF for index in range(8192))
     announced_blocks = 128
     try:
-        usb_client.send_encoded(
+        protocol_client.send_encoded(
             encode_frame(FILE_COMMAND, f"upload {path}".encode("ascii"))
             + encode_frame(FILE_MD5, b"0" * 32)
         )
-        assert _required_frame(usb_client.receive(4.0), FILE_GEOMETRY)
+        assert _required_frame(protocol_client.receive(4.0), FILE_GEOMETRY)
         assert _required_frame(
-            usb_client.exchange(
+            protocol_client.exchange(
                 FILE_GEOMETRY, announced_blocks.to_bytes(4, "big"), 4.0
             ),
             FILE_DATA,
@@ -536,7 +529,7 @@ def test_full_mock_volume_retries_and_recovers_after_cancel(
             payload = sequence.to_bytes(4, "big") + block
             requested = None
             for _ in range(4):
-                responses = usb_client.exchange(FILE_DATA, payload, 4.0)
+                responses = protocol_client.exchange(FILE_DATA, payload, 4.0)
                 write_failure = next(
                     (
                         frame
@@ -560,17 +553,17 @@ def test_full_mock_volume_retries_and_recovers_after_cancel(
             assert int.from_bytes(requested.payload, "big") == sequence + 1
 
         assert write_failure is not None, "mock volume accepted more than 1 MiB"
-        cancelled = usb_client.exchange(FILE_CANCEL, b"", 4.0)
+        cancelled = protocol_client.exchange(FILE_CANCEL, b"", 4.0)
         assert any(frame.frame_type == FILE_CANCEL for frame in cancelled), cancelled
 
         # Successful reuse proves that cancellation released ownership and
         # reclaimed the partial file's FAT allocation.
         probe = b"volume-recovered-after-full"
-        upload_file(usb_client, path, probe)
-        assert download_file(usb_client, path) == probe
+        upload_file(protocol_client, path, probe)
+        assert download_file(protocol_client, path) == probe
     finally:
         # An assertion must not leave global transfer ownership active for the
         # remainder of the HIL session. Cancellation is harmless after normal
         # completion and deterministically releases any partial upload.
-        usb_client.exchange(FILE_CANCEL, b"", 4.0)
-        _remove(usb_client, path)
+        protocol_client.exchange(FILE_CANCEL, b"", 4.0)
+        _remove(protocol_client, path)

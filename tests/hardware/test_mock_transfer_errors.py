@@ -82,13 +82,12 @@ def _manual_download(client, path: str) -> tuple[bytes, bytes]:
 @pytest.mark.hardware
 @pytest.mark.mutating
 @pytest.mark.sd
-@pytest.mark.usb
 @pytest.mark.tcp
 @pytest.mark.requirement("HFTU-004")
 @pytest.mark.requirement("HFTU-005")
 @pytest.mark.requirement("HFT-024")
 def test_duplicate_upload_packets_repeat_sequence_without_duplicate_bytes(
-    usb_client, tcp_host: str, sd_fixture
+    protocol_client, tcp_host: str, sd_fixture
 ) -> None:
     """Injects 51 duplicate packets, then completes with exact file bytes."""
 
@@ -137,7 +136,7 @@ def test_duplicate_upload_packets_repeat_sequence_without_duplicate_bytes(
         connection.shutdown(socket.SHUT_RDWR)
         connection.close()
         connection = None
-        assert download_file(usb_client, path) == content
+        assert download_file(protocol_client, path) == content
     finally:
         if connection is not None:
             try:
@@ -146,20 +145,19 @@ def test_duplicate_upload_packets_repeat_sequence_without_duplicate_bytes(
                 pass
             connection.close()
         try:
-            usb_client.exchange(FILE_CANCEL, b"", 2.0)
+            protocol_client.exchange(FILE_CANCEL, b"", 2.0)
         except Exception:
             pass
-        _remove(usb_client, path)
+        _remove(protocol_client, path)
 
 
 @pytest.mark.hardware
 @pytest.mark.mutating
 @pytest.mark.sd
-@pytest.mark.usb
 @pytest.mark.requirement("HFTD-010")
 @pytest.mark.requirement("HFT-005")
 def test_download_cancel_releases_owner_and_preserves_source(
-    usb_client, sd_fixture
+    protocol_client, sd_fixture
 ) -> None:
     """Cancels a download, verifies its source, then starts another transfer."""
 
@@ -170,38 +168,37 @@ def test_download_cancel_releases_owner_and_preserves_source(
     source_content = bytes((index * 19 + 5) & 0xFF for index in range(1400))
     successor_content = b"transfer-after-download-cancel"
     try:
-        upload_file(usb_client, source, source_content)
+        upload_file(protocol_client, source, source_content)
         _required_frame(
-            usb_client.exchange(
+            protocol_client.exchange(
                 FILE_COMMAND, f"download {source}".encode("ascii"), 5.0
             ),
             FILE_MD5,
         )
         cancel = _required_frame(
-            usb_client.exchange(FILE_CANCEL, b"", 5.0), FILE_CANCEL
+            protocol_client.exchange(FILE_CANCEL, b"", 5.0), FILE_CANCEL
         )
         assert cancel.payload == b"Info: canceled by remote!"
 
-        assert download_file(usb_client, source) == source_content
-        upload_file(usb_client, successor, successor_content)
-        assert download_file(usb_client, successor) == successor_content
+        assert download_file(protocol_client, source) == source_content
+        upload_file(protocol_client, successor, successor_content)
+        assert download_file(protocol_client, successor) == successor_content
     finally:
         try:
-            usb_client.exchange(FILE_CANCEL, b"", 2.0)
+            protocol_client.exchange(FILE_CANCEL, b"", 2.0)
         except Exception:
             pass
-        _remove(usb_client, source)
-        _remove(usb_client, successor)
+        _remove(protocol_client, source)
+        _remove(protocol_client, successor)
 
 
 @pytest.mark.hardware
 @pytest.mark.mutating
 @pytest.mark.sd
-@pytest.mark.usb
 @pytest.mark.requirement("HFT-013")
 @pytest.mark.requirement("HFTD-005")
 def test_missing_and_invalid_md5_sidecars_fall_back_and_recover(
-    usb_client, sd_fixture
+    protocol_client, sd_fixture
 ) -> None:
     """Exercises both absent and malformed cached-MD5 fallback paths."""
 
@@ -212,26 +209,26 @@ def test_missing_and_invalid_md5_sidecars_fall_back_and_recover(
     nested_sidecar = f"/sd/.md5/.md5/{name}"
     content = bytes((index * 23 + 7) & 0xFF for index in range(1700))
     try:
-        upload_file(usb_client, path, content)
-        _remove(usb_client, sidecar)
-        advertised, received = _manual_download(usb_client, path)
+        upload_file(protocol_client, path, content)
+        _remove(protocol_client, sidecar)
+        advertised, received = _manual_download(protocol_client, path)
         assert advertised == DEFAULT_DOWNLOAD_MD5
         assert received == content
 
-        upload_file(usb_client, sidecar, b"not-a-valid-md5")
-        advertised, received = _manual_download(usb_client, path)
+        upload_file(protocol_client, sidecar, b"not-a-valid-md5")
+        advertised, received = _manual_download(protocol_client, path)
         assert advertised == DEFAULT_DOWNLOAD_MD5
         assert received == content
 
         # A new normal upload recreates a valid primary sidecar and restores
         # end-to-end MD5 verification for the same logical path.
-        upload_file(usb_client, path, content)
-        assert download_file(usb_client, path) == content
+        upload_file(protocol_client, path, content)
+        assert download_file(protocol_client, path) == content
     finally:
         try:
-            usb_client.exchange(FILE_CANCEL, b"", 2.0)
+            protocol_client.exchange(FILE_CANCEL, b"", 2.0)
         except Exception:
             pass
-        _remove(usb_client, path)
-        _remove(usb_client, sidecar)
-        _remove(usb_client, nested_sidecar)
+        _remove(protocol_client, path)
+        _remove(protocol_client, sidecar)
+        _remove(protocol_client, nested_sidecar)

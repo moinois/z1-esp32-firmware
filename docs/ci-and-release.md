@@ -74,9 +74,10 @@ disabled by default, the selected source is resolved to an immutable commit,
 and GitHub Release creation is the final step after all verification succeeds.
 
 The workflow validates that the version and prospective `vVERSION` tag are
-available. Each numeric version component must fit in one byte and is encoded
-for `--mainboard-version`; prerelease identifiers and build metadata do not
-alter those three firmware version bytes. The workflow then:
+available. Its numeric version core must equal the three one-byte components
+in `firmware-version.conf`; prerelease identifiers and build metadata do not
+alter those configured firmware version bytes. The same configuration creates
+the runtime identity and aggregate package metadata. The workflow then:
 
 1. checks out the validated source commit for every build and test job;
 2. runs host tests and generates the coverage report;
@@ -123,9 +124,10 @@ builds use the normative `partitions.csv`. Release images must fit its original
 OTA slot size. The standard `--release` profile includes the production-safe
 size reductions required for that limit; `--compact` is an optional, auditable
 extension and is not required for a valid release. The pull-request CI builds
-the regular live profile as an additional size/regression signal. `--mainboard-version`
-is package metadata and does not change the
-human-readable firmware version returned by the device.
+the regular live profile as an additional size/regression signal. The encoded
+package value and human-readable firmware version are both derived from
+`firmware-version.conf`; `--strict-version` only suppresses the configured
+community marker for an exact legacy-specification image.
 
 The development table is not an OTA-compatible substitute for the normative
 table. Moving a device between development and release layouts requires one

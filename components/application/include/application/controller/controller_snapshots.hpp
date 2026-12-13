@@ -33,8 +33,8 @@ public:
     /// Creates a diagnostic response when the retained syntax is usable.
     std::optional<core::Frame> diagnostic_reply(std::int32_t rssi) const;
 
-    /// Creates the fixed mainboard version response with an optional controller prefix.
-    core::Frame version_reply() const;
+    /// Creates the mainboard version response with optional controller and community markers.
+    core::Frame version_reply(bool community_version = false) const;
 
     /// Exposes retained sizes for capacity tests and diagnostic reporting.
     std::size_t latest_status_size() const;

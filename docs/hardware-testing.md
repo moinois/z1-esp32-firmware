@@ -28,6 +28,27 @@ The implementation status and exact remaining gaps are summarized in
 [requirements.md](requirements.md). Tests grouped by specification section are
 listed in [test-traceability.md](test-traceability.md).
 
+## Local configuration
+
+Copy the tracked template once and keep the resulting local file private:
+
+```sh
+cp hil-config.example.env hil-config.env
+```
+
+Pytest automatically loads `hil-config.env` from the repository root before it
+collects hardware tests. This is the single place for the target address,
+transport selection, declared physical fixtures, compiled mock profile,
+credentials, and test assets. The file is ignored by Git because it may contain
+network credentials or host-specific paths. An explicitly exported environment
+variable overrides the matching file entry for one run. Set `Z1_HIL_CONFIG` to
+use a different file.
+
+The loader accepts only the documented `Z1_HIL_*` keys and never executes file
+content. It rejects `Z1_ALLOW_MUTATION`, `Z1_ALLOW_DESTRUCTIVE`, and
+`Z1_RUN_LARGE_FILE_UPLOAD`: these safety permissions must remain explicit on
+the individual command that has been reviewed and authorized.
+
 ## Fixture profiles
 
 ### Physical Makera Z1
@@ -35,27 +56,62 @@ listed in [test-traceability.md](test-traceability.md).
 The available Z1 exposes native USB, Wi-Fi, BLE, SD, controller UART, and an
 OV3660 camera. It has no non-invasive diagnostic COM connection and currently
 has no active CAN peer. Use the physical declarations only when those devices
-are actually installed:
+are actually installed. For example, set these entries in `hil-config.env`:
+
+```dotenv
+Z1_HIL_SD=1
+Z1_HIL_CAMERA=1
+Z1_HIL_CONTROLLER=1
+Z1_HIL_BLE=1
+```
+
+Then run:
 
 ```sh
-Z1_HIL_SD=1 Z1_HIL_CAMERA=1 Z1_HIL_CONTROLLER=1 Z1_HIL_BLE=1 \
 python3 -m pytest tests/hardware -m "hardware and not mutating and not destructive"
 ```
 
-The target IP is discovered from UDP port 3333. Set `Z1_HIL_HOST` only when
-automatic discovery is unavailable. Native USB is identified by VID:PID
-`303a:4002`.
+The target IP is discovered from UDP port 3333. Set `Z1_HIL_HOST` to a hostname
+or address when automatic discovery is unavailable or when the
+transport-neutral protocol tests must use TCP. Native USB is identified by
+VID:PID `303a:4002`.
+
+Tests that verify framed commands, file transfer, controller integration,
+configuration, or persistence request the transport-neutral `protocol_client`.
+Select TCP explicitly without probing native USB:
+
+```dotenv
+Z1_HIL_HOST=z1-test.local
+Z1_HIL_TRANSPORT=tcp
+```
+
+```sh
+python3 -m pytest tests/hardware -m "hardware and not usb"
+```
+
+`Z1_HIL_TRANSPORT=auto` is the default. It prefers TCP when `Z1_HIL_HOST` is
+set, otherwise uses an available native USB device and finally falls back to
+TCP discovery. `tcp` and `usb` force the corresponding path. Tests marked
+`usb` bypass this selection because their assertion covers USB identity,
+framing, reset/re-enumeration, fault survival, or simultaneous USB/TCP use.
 
 ### Development board with mocks
 
 Mocks can independently replace SD, camera, controller, NVS, and selected
 network fault boundaries. Live USB, Wi-Fi, and BLE may remain enabled while the
-other adapters are mocked. Declare exactly the flashed profile so reports
-cannot confuse simulator evidence with physical evidence:
+other adapters are mocked. Declare exactly the flashed profile in
+`hil-config.env` so reports cannot confuse simulator evidence with physical
+evidence:
+
+```dotenv
+Z1_HIL_MOCK_SD=1
+Z1_HIL_MOCK_CAMERA=1
+Z1_HIL_MOCK_CONTROLLER=1
+Z1_HIL_BLE=1
+```
 
 ```sh
-Z1_HIL_MOCK_SD=1 Z1_HIL_MOCK_CAMERA=1 Z1_HIL_MOCK_CONTROLLER=1 \
-Z1_HIL_BLE=1 python3 -m pytest tests/hardware \
+python3 -m pytest tests/hardware \
   -m "hardware and not mutating and not destructive"
 ```
 
@@ -68,6 +124,7 @@ the already flashed image; they do not enable mocks in live firmware.
 |---|---|---|
 | `readonly` | Enabled when its fixture is detected | Queries and observation only |
 | `mutating` | Disabled | Requires `Z1_ALLOW_MUTATION=1`; tests must restore or remove their unique data |
+| `large_file` | Disabled | Requires `Z1_RUN_LARGE_FILE_UPLOAD=1`; reserved for long-running physical-SD capacity checks |
 | `destructive` | Disabled | Requires `Z1_ALLOW_DESTRUCTIVE=1` and a documented recovery image/path |
 
 Device detection grants permission only for read-only cases. The suite never
@@ -107,9 +164,12 @@ python3 -m pytest tests/hardware/test_usb.py -q
 # Recoverable mutations
 Z1_ALLOW_MUTATION=1 python3 -m pytest tests/hardware -m mutating
 
-# Explicitly destructive OTA checks
+# On-demand upload of at least 100 MiB to a configured physical SD card
+Z1_ALLOW_MUTATION=1 Z1_RUN_LARGE_FILE_UPLOAD=1 \
+python3 -m pytest tests/hardware/test_large_file_upload.py -v
+
+# Explicitly destructive OTA checks using configured image paths
 Z1_ALLOW_DESTRUCTIVE=1 \
-Z1_HIL_OTA_IMAGE=build/mainboard_firmware.bin \
 python3 -m pytest tests/hardware/test_ota.py
 ```
 
@@ -128,23 +188,33 @@ Report vocabulary:
 Only a reviewed `PASS` may update physical evidence in
 [requirements.md](requirements.md).
 
-## Environment variables
+## Configuration keys
+
+All `Z1_HIL_*` entries below may be kept in `hil-config.env` or supplied as
+process environment overrides. The safety permissions in the final three rows
+are process-only and are rejected if placed in the file.
 
 | Variable | Meaning |
 |---|---|
-| `Z1_HIL_HOST` | Optional target IPv4 override; otherwise UDP discovery is used |
+| `Z1_HIL_CONFIG` | Optional path to an alternative configuration file; process environment only |
+| `Z1_HIL_HOST` | Optional target hostname or address; otherwise UDP discovery is used |
+| `Z1_HIL_TRANSPORT` | `auto` (default), `tcp`, or `usb` for transport-neutral framed-protocol tests |
+| `Z1_HIL_COMMUNITY_VERSION` | Optional `1` or `0` override when the installed build differs from `VERSION_COMMUNITY` |
 | `Z1_HIL_SERIAL` | Diagnostic serial device when a real COM fixture exists |
 | `Z1_HIL_SD`, `Z1_HIL_CAMERA`, `Z1_HIL_CONTROLLER`, `Z1_HIL_CAN`, `Z1_HIL_BLE` | Declares installed physical fixtures |
 | `Z1_HIL_MOCK_SD`, `Z1_HIL_MOCK_CAMERA`, `Z1_HIL_MOCK_CONTROLLER`, `Z1_HIL_MOCK_NETWORK`, `Z1_HIL_MOCK_NVS` | Declares mock adapters in the flashed build |
-| `Z1_HIL_MACHINE_NAME` | Exact BLE machine name expected by identity tests |
+| `Z1_HIL_MACHINE_NAME` | Configured machine name; BLE identity tests expect the normative `MK_` prefix plus this value |
 | `Z1_HIL_AP` | Declares that SoftAP behavior may be exercised by the selected tests |
+| `Z1_HIL_USB` | `1` declares that native USB belongs to the selected target; `0` excludes another attached Z1-class device |
 | `Z1_HIL_WIFI_SSID`, `Z1_HIL_WIFI_PASSWORD` | Recovery-safe credentials for explicitly mutating provisioning tests |
 | `Z1_HIL_OTA_IMAGE` | Valid raw application image used by destructive OTA cases |
 | `Z1_HIL_SPIFFS_IMAGE` | Valid SPIFFS image used by destructive `/updateffs` cases |
 | `Z1_HIL_PREVIEW_FILE` | Existing AVI below `/sd/videos` for physical preview |
 | `Z1_HIL_STATIC_ASSET`, `Z1_HIL_STATIC_ASSET_TIMEOUT` | Optional private large web asset and bounded timeout |
+| `Z1_HIL_LARGE_UPLOAD_BYTES` | Optional byte count of at least 100 MiB; defaults to 100 MiB |
 | `Z1_HIL_USB_RESET` | Explicitly permits recoverable native USB reset cases |
 | `Z1_ALLOW_MUTATION` | Enables recoverable mutations when set to `1` |
+| `Z1_RUN_LARGE_FILE_UPLOAD` | Explicitly enables the long-running physical-SD upload check when set to `1` |
 | `Z1_ALLOW_DESTRUCTIVE` | Enables firmware/partition replacement when set to `1` |
 
 ## Evidence by area

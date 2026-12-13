@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import os
-import re
 
 import pytest
 
+from tests.hardware.hil_config import expected_firmware_version_text
 from tests.hardware.hil_protocol import GENERAL_COMMAND, SINGLE_COMMAND
 
 
@@ -25,18 +25,24 @@ def _payload_for(frames, frame_type: int) -> bytes:
     return frame.payload
 
 
-def _version_payload(usb_client) -> bytes:
+def _version_payload(protocol_client) -> bytes:
     """Ignores retained output until the normative text response arrives."""
 
+    prefix = b"version = "
+    suffix = b"." + expected_firmware_version_text().encode("ascii") + b"\n"
     observed = []
     for _ in range(2):
-        observed.extend(usb_client.exchange(GENERAL_COMMAND, b"version", 5.0))
+        observed.extend(
+            protocol_client.exchange(GENERAL_COMMAND, b"version", 5.0)
+        )
         version = next(
             (
                 item.payload
                 for item in observed
                 if item.frame_type == 0x83
-                and re.fullmatch(rb"version = \d+(?:\.\d+)+\n", item.payload)
+                and item.payload.startswith(prefix)
+                and item.payload.endswith(suffix)
+                and 0 < len(item.payload) - len(prefix) - len(suffix) < 64
             ),
             None,
         )
@@ -50,24 +56,31 @@ def _version_payload(usb_client) -> bytes:
 
 @pytest.mark.hardware
 @pytest.mark.readonly
-@pytest.mark.usb
 @pytest.mark.controller
 @pytest.mark.requirement("LPC-001")
 @pytest.mark.requirement("UART-003")
-def test_physical_controller_reports_version_status_and_diagnostics(usb_client) -> None:
+def test_physical_controller_reports_version_status_and_diagnostics(
+    protocol_client,
+) -> None:
     """Proves bidirectional UART composition without issuing motion commands."""
 
     _require_physical_controller()
-    version = _version_payload(usb_client)
-    assert re.fullmatch(rb"version = \d+(?:\.\d+)+\n", version), version
+    version = _version_payload(protocol_client)
+    expected_suffix = (
+        b"." + expected_firmware_version_text().encode("ascii") + b"\n"
+    )
+    assert version.startswith(b"version = ")
+    assert version.endswith(expected_suffix)
 
-    status = _payload_for(usb_client.exchange(SINGLE_COMMAND, b"?", 5.0), 0x81)
+    status = _payload_for(
+        protocol_client.exchange(SINGLE_COMMAND, b"?", 5.0), 0x81
+    )
     assert status.startswith(b"<Idle|")
     assert b"MPos:" in status and b"WPos:" in status
     assert status.endswith(b">\n")
 
     diagnostic = _payload_for(
-        usb_client.exchange(GENERAL_COMMAND, b"diagnose", 5.0), 0x82
+        protocol_client.exchange(GENERAL_COMMAND, b"diagnose", 5.0), 0x82
     )
     assert b"|C:1|" in diagnostic, diagnostic
     assert b"|RSSI:" in diagnostic
@@ -75,13 +88,16 @@ def test_physical_controller_reports_version_status_and_diagnostics(usb_client) 
 
 @pytest.mark.hardware
 @pytest.mark.readonly
-@pytest.mark.usb
 @pytest.mark.controller
 @pytest.mark.requirement("UART-003")
-def test_physical_controller_remains_responsive_across_repeated_queries(usb_client) -> None:
+def test_physical_controller_remains_responsive_across_repeated_queries(
+    protocol_client,
+) -> None:
     """Detects stalled routing or leaked response ownership across safe reads."""
 
     _require_physical_controller()
     for _ in range(10):
-        status = _payload_for(usb_client.exchange(SINGLE_COMMAND, b"?", 5.0), 0x81)
+        status = _payload_for(
+            protocol_client.exchange(SINGLE_COMMAND, b"?", 5.0), 0x81
+        )
         assert b"MPos:" in status

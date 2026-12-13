@@ -1,6 +1,8 @@
 /** @file @brief Implements bounded snapshot retention and byte-exact local response formatting. */
 #include "application/controller/controller_snapshots.hpp"
 
+#include "z1_firmware_version_config.hpp"
+
 #include "core/protocol/protocol_constants.hpp"
 
 #include <algorithm>
@@ -129,9 +131,8 @@ std::optional<core::Frame> ControllerSnapshots::diagnostic_reply(std::int32_t rs
     return core::Frame{core::protocol::diagnostic_data, std::move(payload)};
 }
 
-core::Frame ControllerSnapshots::version_reply() const {
+core::Frame ControllerSnapshots::version_reply(bool community_version) const {
     constexpr std::string_view prefix = "version = ";
-    constexpr std::string_view suffix = ".0.1.13\n";
     core::ByteVector payload(prefix.begin(), prefix.end());
 
     const auto nul = std::find(version_.begin(), version_.end(), 0U);
@@ -139,7 +140,13 @@ core::Frame ControllerSnapshots::version_reply() const {
     if (controller_length > 0U && controller_length <= maximum_controller_version_prefix) {
         payload.insert(payload.end(), version_.begin(), nul);
     }
-    payload.insert(payload.end(), suffix.begin(), suffix.end());
+    payload.push_back('.');
+    payload.insert(payload.end(), core::version::text.begin(),
+                   core::version::text.end());
+    if (community_version) {
+        payload.push_back('c');
+    }
+    payload.push_back('\n');
     return {core::protocol::text_response, std::move(payload)};
 }
 

@@ -30,6 +30,7 @@ def _diagnostic_port() -> str | None:
 
 @pytest.mark.hardware
 @pytest.mark.readonly
+@pytest.mark.usb
 @pytest.mark.diagnostics
 def test_diagnostic_serial_port_is_detectable() -> None:
     port = _diagnostic_port()
@@ -42,6 +43,7 @@ def test_diagnostic_serial_port_is_detectable() -> None:
 
 @pytest.mark.hardware
 @pytest.mark.mutating
+@pytest.mark.usb
 @pytest.mark.diagnostics
 @pytest.mark.requirement("BOOT-001")
 @pytest.mark.requirement("DIAG-001")

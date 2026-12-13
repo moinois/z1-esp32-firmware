@@ -5,7 +5,7 @@ from __future__ import annotations
 import socket
 import time
 from dataclasses import dataclass
-from typing import Any, List, Tuple
+from typing import Any, List, Protocol, Tuple
 
 from tools.provision_wifi import (
     DEFAULT_TIMEOUT_MS,
@@ -23,12 +23,59 @@ _STALE_HANDLE_ERRNOS = frozenset({5, 6, 19})
 _STALE_HANDLE_BACKEND_CODES = frozenset({-1, -4})
 
 
+def select_protocol_transport(
+    requested: str,
+    *,
+    explicit_tcp_host: bool,
+    native_usb_available: bool,
+) -> str:
+    """Resolves the transport-neutral fixture to ``tcp`` or ``usb``."""
+
+    selection = requested.lower()
+    if selection not in {"auto", "tcp", "usb"}:
+        raise ValueError("Z1_HIL_TRANSPORT must be auto, tcp, or usb")
+    if selection != "auto":
+        return selection
+    if explicit_tcp_host:
+        return "tcp"
+    return "usb" if native_usb_available else "tcp"
+
+
 @dataclass(frozen=True)
 class ReceivedFrame:
     """One decoded response returned by a physical transport."""
 
     frame_type: int
     payload: bytes
+
+
+class ProtocolClient(Protocol):
+    """Describes the framed operations shared by USB and TCP HIL clients."""
+
+    def exchange(
+        self, frame_type: int, payload: bytes, timeout_seconds: float = 3.0
+    ) -> List[ReceivedFrame]: ...
+
+    def exchange_until(
+        self,
+        frame_type: int,
+        payload: bytes,
+        terminal_types: frozenset[int],
+        timeout_seconds: float = 3.0,
+    ) -> List[ReceivedFrame]: ...
+
+    def send(self, frame_type: int, payload: bytes) -> None: ...
+
+    def send_encoded(self, encoded_frames: bytes) -> None: ...
+
+    def receive(
+        self,
+        timeout_seconds: float = 3.0,
+        *,
+        terminal_types: frozenset[int] | None = None,
+    ) -> List[ReceivedFrame]: ...
+
+    def close(self) -> None: ...
 
 
 class UsbTransferError(RuntimeError):
@@ -159,50 +206,131 @@ class UsbProtocolClient:
 
 
 class TcpProtocolClient:
-    """Sends one request through the target's framed TCP control service."""
+    """Sends framed requests through the target's TCP control service."""
 
     def __init__(self, host: str, port: int = 2222) -> None:
-        """Retains the control endpoint used for a fresh connection per exchange."""
+        """Retains the endpoint and opens a session only when one is needed."""
 
         self.host = host
         self.port = port
+        self._connection: socket.socket | None = None
+        self._remainder = b""
+
+    def _open_session(self, timeout_seconds: float) -> socket.socket:
+        """Returns the persistent session used by split transfer operations."""
+
+        if self._connection is None:
+            self._connection = socket.create_connection(
+                (self.host, self.port), timeout=timeout_seconds
+            )
+            self._connection.settimeout(0.25)
+            self._remainder = b""
+        return self._connection
+
+    @staticmethod
+    def _receive_from(
+        connection: socket.socket,
+        remainder: bytes,
+        timeout_seconds: float,
+        terminal_types: frozenset[int] | None,
+    ) -> tuple[List[ReceivedFrame], bytes, bool]:
+        """Collects decoded frames and reports whether the peer closed."""
+
+        received: List[ReceivedFrame] = []
+        deadline = time.monotonic() + timeout_seconds
+        peer_closed = False
+        connection.settimeout(0.25)
+        while time.monotonic() < deadline:
+            try:
+                chunk = connection.recv(8192)
+            except socket.timeout:
+                if received and terminal_types is None:
+                    break
+                continue
+            except ConnectionResetError:
+                peer_closed = True
+                if received:
+                    break
+                raise
+            if not chunk:
+                peer_closed = True
+                break
+            frames, remainder = decode_frames(remainder + chunk)
+            received.extend(ReceivedFrame(kind, body) for kind, body in frames)
+            if terminal_types is not None and any(
+                frame.frame_type in terminal_types for frame in received
+            ):
+                break
+        return received, remainder, peer_closed
+
+    @staticmethod
+    def _shutdown(connection: socket.socket) -> None:
+        """Closes one socket without masking the preceding protocol result."""
+
+        try:
+            connection.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        connection.close()
+
+    def send(self, frame_type: int, payload: bytes) -> None:
+        """Starts or continues a persistent TCP session without receiving."""
+
+        self.send_encoded(encode_frame(frame_type, payload))
+
+    def send_encoded(self, encoded_frames: bytes) -> None:
+        """Writes pre-encoded frames on the persistent TCP session."""
+
+        try:
+            self._open_session(3.0).sendall(encoded_frames)
+        except OSError:
+            self.close()
+            raise
+
+    def receive(
+        self,
+        timeout_seconds: float = 3.0,
+        *,
+        terminal_types: frozenset[int] | None = None,
+    ) -> List[ReceivedFrame]:
+        """Receives from the persistent session opened by ``send``."""
+
+        if self._connection is None:
+            raise RuntimeError("TCP receive requires an active session")
+        try:
+            received, self._remainder, peer_closed = self._receive_from(
+                self._connection,
+                self._remainder,
+                timeout_seconds,
+                terminal_types,
+            )
+        except OSError:
+            self.close()
+            raise
+        if peer_closed:
+            self.close()
+        return received
 
     def exchange(
         self, frame_type: int, payload: bytes, timeout_seconds: float = 3.0
     ) -> List[ReceivedFrame]:
-        """Opens a connection, sends one frame, and preserves terminal replies."""
+        """Uses an active session or one fresh connection for this exchange."""
 
-        remainder = b""
-        received: List[ReceivedFrame] = []
-        deadline = time.monotonic() + timeout_seconds
-        with socket.create_connection((self.host, self.port), timeout=timeout_seconds) as connection:
-            try:
-                connection.settimeout(0.25)
-                connection.sendall(encode_frame(frame_type, payload))
-                while time.monotonic() < deadline:
-                    try:
-                        chunk = connection.recv(8192)
-                    except socket.timeout:
-                        if received:
-                            break
-                        continue
-                    except ConnectionResetError:
-                        # A target may close immediately after its terminal
-                        # response. Preserve already decoded evidence while
-                        # still surfacing resets that arrived before a reply.
-                        if received:
-                            break
-                        raise
-                    if not chunk:
-                        break
-                    frames, remainder = decode_frames(remainder + chunk)
-                    received.extend(ReceivedFrame(kind, body) for kind, body in frames)
-            finally:
-                try:
-                    connection.shutdown(socket.SHUT_RDWR)
-                except OSError:
-                    pass
-        return received
+        if self._connection is not None:
+            self.send(frame_type, payload)
+            return self.receive(timeout_seconds)
+
+        connection = socket.create_connection(
+            (self.host, self.port), timeout=timeout_seconds
+        )
+        try:
+            connection.sendall(encode_frame(frame_type, payload))
+            received, _, _ = self._receive_from(
+                connection, b"", timeout_seconds, None
+            )
+            return received
+        finally:
+            self._shutdown(connection)
 
     def exchange_until(
         self,
@@ -213,36 +341,32 @@ class TcpProtocolClient:
     ) -> List[ReceivedFrame]:
         """Returns once a known terminal response makes quiescence unnecessary."""
 
-        remainder = b""
-        received: List[ReceivedFrame] = []
-        deadline = time.monotonic() + timeout_seconds
-        with socket.create_connection(
+        if self._connection is not None:
+            self.send(frame_type, payload)
+            return self.receive(
+                timeout_seconds, terminal_types=terminal_types
+            )
+
+        connection = socket.create_connection(
             (self.host, self.port), timeout=timeout_seconds
-        ) as connection:
-            try:
-                connection.settimeout(0.25)
-                connection.sendall(encode_frame(frame_type, payload))
-                while time.monotonic() < deadline:
-                    try:
-                        chunk = connection.recv(8192)
-                    except socket.timeout:
-                        continue
-                    if not chunk:
-                        break
-                    frames, remainder = decode_frames(remainder + chunk)
-                    received.extend(
-                        ReceivedFrame(kind, body) for kind, body in frames
-                    )
-                    if any(
-                        frame.frame_type in terminal_types for frame in received
-                    ):
-                        break
-            finally:
-                try:
-                    connection.shutdown(socket.SHUT_RDWR)
-                except OSError:
-                    pass
-        return received
+        )
+        try:
+            connection.sendall(encode_frame(frame_type, payload))
+            received, _, _ = self._receive_from(
+                connection, b"", timeout_seconds, terminal_types
+            )
+            return received
+        finally:
+            self._shutdown(connection)
+
+    def close(self) -> None:
+        """Ends the persistent TCP session, if one was opened."""
+
+        connection = self._connection
+        self._connection = None
+        self._remainder = b""
+        if connection is not None:
+            self._shutdown(connection)
 
 
 def receive_tcp_frames(connection: socket.socket,

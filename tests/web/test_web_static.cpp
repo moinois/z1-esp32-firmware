@@ -2,6 +2,7 @@
 #include "test.hpp"
 
 #include "core/web/web_static.hpp"
+#include "z1_firmware_version_config.hpp"
 
 #include <string>
 #include <string_view>
@@ -64,4 +65,20 @@ TEST_CASE(web_011_and_013_fixed_web_payloads_are_exact) {
                std::string_view(
                    "{\"version\":\"0.1.13\",\"build_date\":\"2026.08.05\","
                    "\"idf_ver\":\"v5.4.1\"}"));
+}
+
+TEST_CASE(project_web_identity_can_mark_a_community_build) {
+    REQUIRE_EQ(firmware_identity_json(true),
+               std::string_view(
+                   "{\"version\":\"0.1.13c\",\"build_date\":\"2026.08.05\","
+                   "\"idf_ver\":\"v5.4.1\"}"));
+}
+
+TEST_CASE(project_firmware_version_is_generated_from_the_shared_configuration) {
+    REQUIRE_EQ(firmware::core::version::major, 0U);
+    REQUIRE_EQ(firmware::core::version::minor, 1U);
+    REQUIRE_EQ(firmware::core::version::revision, 13U);
+    REQUIRE_EQ(firmware::core::version::encoded, 0x0000010DU);
+    REQUIRE_EQ(firmware::core::version::text, std::string_view("0.1.13"));
+    REQUIRE(firmware::core::version::community);
 }

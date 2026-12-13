@@ -22,6 +22,7 @@ CAPACITY_TRANSITION_TIMEOUT_SECONDS = 8.0
 def _discovery_for_target(target: str, tcp_full: str, timeout: float = 4.0) -> list[str]:
     """Returns one validated discovery record emitted by the selected target."""
 
+    target_ipv4 = socket.gethostbyname(target)
     listener = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     if hasattr(socket, "SO_REUSEPORT"):
@@ -39,7 +40,7 @@ def _discovery_for_target(target: str, tcp_full: str, timeout: float = 4.0) -> l
                 continue
             text = payload.decode("utf-8")
             fields = text.split(",")
-            if len(fields) != 5 or fields[1] != target:
+            if len(fields) != 5 or fields[1] != target_ipv4:
                 continue
             assert not text.endswith(("\r", "\n"))
             assert fields[0]

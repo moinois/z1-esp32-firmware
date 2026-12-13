@@ -233,6 +233,11 @@ USB/serial flash connection so the development partition table is installed;
 this can erase or invalidate existing data when offsets change. Use
 `--release` for the normative partition table and OTA-compatible images.
 
+`firmware-version.conf` is the single version source used by both the runtime
+identity and release package header. With the current
+`VERSION_COMMUNITY=true`, ordinary builds report `0.1.13c`; add
+`--strict-version` to build the exact legacy-specification identity `0.1.13`.
+
 Useful firmware build variants are:
 
 ```sh
@@ -243,12 +248,10 @@ python3 tools/build_firmware.py --live --build-dir build-dev
 python3 tools/build_firmware.py --mock-all --build-dir build-mock
 
 # Specification/release firmware and aggregate update package
-python3 tools/build_firmware.py --live --release \
-  --mainboard-version 0x00010000 --build-dir build-release
+python3 tools/build_firmware.py --live --release --build-dir build-release
 
 # Optional additional size reductions (still uses the specification table)
-python3 tools/build_firmware.py --live --release --compact \
-  --mainboard-version 0x00010000 --build-dir build-compact
+python3 tools/build_firmware.py --live --release --compact --build-dir build-compact
 ```
 
 Flash a selected build explicitly when the partition table must be written:

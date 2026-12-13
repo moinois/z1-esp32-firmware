@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import hashlib
-from typing import List, Protocol
+from typing import Iterator, List, Protocol
 
-from tests.hardware.hil_protocol import ReceivedFrame
+from tests.hardware.hil_protocol import GENERAL_COMMAND, ReceivedFrame
 
 FILE_COMMAND = 0xB0
 FILE_MD5 = 0xB1
@@ -15,6 +16,8 @@ FILE_COMPLETE = 0xB4
 FILE_CANCEL = 0xB5
 FILE_RETRY = 0xB6
 FILE_SUCCESS = 0x90
+OPERATION_SUCCESS = 0x84
+OPERATION_FAILURE = 0x85
 
 
 class FileTransferClient(Protocol):
@@ -45,6 +48,52 @@ class FileTransferClient(Protocol):
 
 class FileTransferError(RuntimeError):
     """Reports an invalid or rejected target transfer response."""
+
+
+@contextmanager
+def temporary_file_replacement(
+    client: FileTransferClient,
+    path: str,
+    replacement: bytes,
+) -> Iterator[None]:
+    """Replaces one target file temporarily and restores its prior state.
+
+    Existing bytes are restored after the test body. If the file did not
+    exist, the temporary file is removed instead. Any other download failure
+    aborts before mutation so a target-side access problem cannot be mistaken
+    for an absent file.
+    """
+
+    missing_error = f"Error: failed to open file [{path}]!"
+    existed = True
+    try:
+        previous = download_file(client, path, verify_md5=False)
+    except FileTransferError as error:
+        if str(error) != missing_error:
+            raise
+        existed = False
+        previous = b""
+
+    try:
+        upload_file(client, path, replacement)
+        yield
+    finally:
+        if existed:
+            upload_file(client, path, previous)
+        else:
+            responses = client.exchange(
+                GENERAL_COMMAND, f"rm {path}".encode("utf-8"), 5.0
+            )
+            succeeded = any(
+                response.frame_type == OPERATION_SUCCESS for response in responses
+            )
+            failed = any(
+                response.frame_type == OPERATION_FAILURE for response in responses
+            )
+            if not succeeded or failed:
+                raise FileTransferError(
+                    f"failed to remove temporary replacement [{path}]"
+                )
 
 
 def _exchange_until(
@@ -102,7 +151,7 @@ def _send_data_with_timed_retry(
     timeout_seconds: float,
     *,
     maximum_attempts: int = 4,
-) -> ReceivedFrame:
+) -> List[ReceivedFrame]:
     """Resends one data packet when HFT-022 reports a timed retry.
 
     The command, MD5, and geometry phases deliberately advance after a retry:
@@ -122,7 +171,10 @@ def _send_data_with_timed_retry(
         )
         prompt = _prompt(responses, expected_type)
         if prompt is not None:
-            return prompt
+            # Retain every frame from the same transport read. TCP may
+            # coalesce the final B4 acknowledgement and 0x90 ownership-release
+            # event, while USB commonly delivers them in separate reads.
+            return responses
     raise FileTransferError(
         f"target repeated timed retry for response 0x{expected_type:02x}"
     )
@@ -198,22 +250,26 @@ def upload_file(
         expected_response = (
             FILE_COMPLETE if expected_sequence == len(blocks) else FILE_DATA
         )
-        responses = [
-            _send_data_with_timed_retry(
-                client,
-                expected_sequence.to_bytes(4, "big") + block,
-                expected_response,
-                timeout_seconds,
-            )
-        ]
+        responses = _send_data_with_timed_retry(
+            client,
+            expected_sequence.to_bytes(4, "big") + block,
+            expected_response,
+            timeout_seconds,
+        )
 
     # B4 acknowledges the final data write, while HFTU-009 releases ownership
     # and then emits 0x90. Waiting for that protocol event prevents the next
     # operation from racing finalization or consuming the delayed success frame.
-    released = client.receive(
-        timeout_seconds,
-        terminal_types=frozenset({FILE_SUCCESS, FILE_CANCEL}),
-    )
+    released = [
+        response
+        for response in responses
+        if response.frame_type in {FILE_SUCCESS, FILE_CANCEL}
+    ]
+    if not released:
+        released = client.receive(
+            timeout_seconds,
+            terminal_types=frozenset({FILE_SUCCESS, FILE_CANCEL}),
+        )
     _frame(released, FILE_SUCCESS)
 
 
@@ -227,12 +283,13 @@ def download_file(
     """Downloads every announced block and verifies its advertised MD5."""
 
     command = f"download {path}".encode("utf-8")
-    responses = _exchange_until(
-        client,
-        FILE_COMMAND,
-        command,
-        frozenset({FILE_MD5}),
+    # Keep download admission on the same logical connection as every later
+    # phase. USB already has that property; on TCP, ``send`` opens the
+    # persistent session that the subsequent exchanges continue to use.
+    client.send(FILE_COMMAND, command)
+    responses = client.receive(
         timeout_seconds,
+        terminal_types=frozenset({FILE_MD5, FILE_CANCEL, FILE_RETRY}),
     )
     for _ in range(4):
         if any(

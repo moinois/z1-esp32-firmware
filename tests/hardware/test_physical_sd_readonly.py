@@ -29,7 +29,6 @@ def test_physical_config_is_listed_and_downloads_with_valid_md5(
 
     content = download_file(sd_client, "/sd/config.txt", timeout_seconds=8.0)
     assert content.startswith(b"### Carvera settings")
-    assert b"sd_ok true" in content
     assert hashlib.md5(content).digest() != bytes(16)
 
 

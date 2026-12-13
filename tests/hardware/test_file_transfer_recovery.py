@@ -22,6 +22,7 @@ from tests.hardware.hil_file_transfer import (
 from tests.hardware.hil_protocol import (
     GENERAL_COMMAND,
     TcpProtocolClient,
+    UsbProtocolClient,
     receive_tcp_frames,
 )
 from tools.wifi_provision_protocol import encode_frame
@@ -121,14 +122,13 @@ def test_tcp_upload_resumes_after_temporary_network_silence_without_retry(
 @pytest.mark.hardware
 @pytest.mark.mutating
 @pytest.mark.tcp
-@pytest.mark.usb
 @pytest.mark.sd
 @pytest.mark.requirement("HFT-020")
 @pytest.mark.requirement("HFT-021")
 @pytest.mark.requirement("HFT-023")
 @pytest.mark.requirement("HFT-025")
 def test_tcp_download_inactivity_aborts_and_releases_owner(
-    usb_client, tcp_host: str, sd_fixture
+    protocol_client, tcp_host: str, sd_fixture
 ) -> None:
     """Observes the target timer abort, source preservation, and reuse."""
 
@@ -141,8 +141,9 @@ def test_tcp_download_inactivity_aborts_and_releases_owner(
         # its connection closes. Wait without issuing competing commands so
         # this case starts from an observable idle-owner boundary.
         time.sleep(10.5)
-        usb_client.receive(1.0)
-        upload_file(usb_client, path, content)
+        if isinstance(protocol_client, UsbProtocolClient):
+            protocol_client.receive(1.0)
+        upload_file(protocol_client, path, content)
         with socket.create_connection((tcp_host, 2222), timeout=3.0) as connection:
             connection.settimeout(12.0)
             connection.sendall(
@@ -157,13 +158,13 @@ def test_tcp_download_inactivity_aborts_and_releases_owner(
             cancelled = _expect(connection, 0xB5, timeout=2.0, allow_prior_cancel=True)
             assert cancelled.payload == b"Error: Machine received cmd timeout!"
 
-        assert download_file(usb_client, path) == content
-        upload_file(usb_client, successor, next_content)
-        assert download_file(usb_client, successor) == next_content
+        assert download_file(protocol_client, path) == content
+        upload_file(protocol_client, successor, next_content)
+        assert download_file(protocol_client, successor) == next_content
     finally:
         for fixture_path in (path, successor):
             try:
-                usb_client.exchange(
+                protocol_client.exchange(
                     GENERAL_COMMAND, f"rm {fixture_path}".encode("ascii"), 4.0
                 )
             except Exception:
@@ -173,14 +174,13 @@ def test_tcp_download_inactivity_aborts_and_releases_owner(
 @pytest.mark.hardware
 @pytest.mark.mutating
 @pytest.mark.tcp
-@pytest.mark.usb
 @pytest.mark.sd
 @pytest.mark.requirement("HFT-023")
 @pytest.mark.requirement("HFT-025")
 @pytest.mark.requirement("HFTD-006")
 @pytest.mark.requirement("HFTD-007")
 def test_tcp_download_protocol_errors_preserve_source_and_recover(
-    usb_client, tcp_host: str, sd_fixture
+    protocol_client, tcp_host: str, sd_fixture
 ) -> None:
     """Checks unexpected-packet abort and modulo sequence-zero handling."""
 
@@ -199,7 +199,7 @@ def test_tcp_download_protocol_errors_preserve_source_and_recover(
         # Release a resumable transfer left by an interrupted prior invocation.
         # A no-op cancel is harmless when the slot has no retained owner.
         TcpProtocolClient(tcp_host).exchange(FILE_CANCEL, b"", 2.0)
-        upload_file(usb_client, path, content)
+        upload_file(protocol_client, path, content)
 
         with socket.create_connection((tcp_host, 2222), timeout=3.0) as connection:
             start_download(connection)
@@ -221,14 +221,14 @@ def test_tcp_download_protocol_errors_preserve_source_and_recover(
             cancelled = _expect(connection, FILE_CANCEL, timeout=3.0)
             assert cancelled.payload == b"Info: canceled by remote!"
 
-        assert download_file(usb_client, path) == content
+        assert download_file(protocol_client, path) == content
     finally:
         try:
             TcpProtocolClient(tcp_host).exchange(FILE_CANCEL, b"", 2.0)
         except Exception:
             pass
         try:
-            usb_client.exchange(
+            protocol_client.exchange(
                 GENERAL_COMMAND, f"rm {path}".encode("ascii"), 4.0
             )
         except Exception:

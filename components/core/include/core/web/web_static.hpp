@@ -30,7 +30,7 @@ std::optional<std::string> resolve_static_path(std::string_view request_uri);
 /** Selects a MIME type using the required case-sensitive suffix precedence. */
 std::string_view static_mime_type(std::string_view path);
 
-/** Returns the immutable public firmware identity JSON document. */
-std::string_view firmware_identity_json();
+/** Returns the public firmware identity, optionally marked as a community build. */
+std::string_view firmware_identity_json(bool community_version = false);
 
 }  // namespace firmware::core
