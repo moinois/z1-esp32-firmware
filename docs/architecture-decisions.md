@@ -615,11 +615,16 @@ seconds, stored laser ratios to percentages, and a stored recording frame count
 to a maximum duration derived from the time-lapse interval. Camera/video
 records appear under `Camera Settings`; Z1 operation and accessories appear
 under `Machine Settings`; optional, future, or unsupported hardware appears
-under `Other Settings`. Groups and records are sorted by their schema order and
-persisted key. Unknown future keys fall back to Other Settings with an
-unconstrained text field. The schema describes configured features and does not
-expose the internal board or controller ownership boundary through its
-user-facing text.
+under `Other Settings`. Schema sections preserve the source `config.txt`
+headings and key order. Machine Settings renders those sections as subgroups;
+the Basic sections are visible initially, while every key between the source
+`Advanced Settings` and `Other settings for future use` headings is marked by
+its section as advanced. Advanced mode is off by default and toggles those rows
+without rebuilding the table or discarding unsaved edits. Duplicate keys retain
+the section of their schema definition even though the last persisted value is
+displayed. Unknown future keys fall back to Other Settings with an unconstrained
+text field. The schema describes configured features and does not expose the
+internal board or controller ownership boundary through its user-facing text.
 
 ### Consequences
 

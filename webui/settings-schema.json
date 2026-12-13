@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "groups": {
     "camera": {
       "label": "Camera Settings",
@@ -17,6 +17,190 @@
       "order": 30
     }
   },
+  "sections": [
+    {
+      "id": "configuration",
+      "label": "Configuration",
+      "order": 0,
+      "advanced": false,
+      "settings": ["USER_SETTING_START"]
+    },
+    {
+      "id": "fixed",
+      "label": "Fixed settings",
+      "order": 10,
+      "advanced": false,
+      "settings": ["SD_OK"]
+    },
+    {
+      "id": "vacuum",
+      "label": "Vacuum",
+      "order": 20,
+      "advanced": false,
+      "settings": ["SWITCH.VACUUM.DEFAULT_ON_VALUE"]
+    },
+    {
+      "id": "light",
+      "label": "Light",
+      "order": 30,
+      "advanced": false,
+      "settings": ["SWITCH.LIGHT.STARTUP_STATE", "LIGHT.TURN_OFF_MIN"]
+    },
+    {
+      "id": "safety",
+      "label": "Safety",
+      "order": 40,
+      "advanced": false,
+      "settings": ["STOP_ON_COVER_OPEN"]
+    },
+    {
+      "id": "power-management",
+      "label": "Power management",
+      "order": 50,
+      "advanced": false,
+      "settings": ["POWER.AUTO_SLEEP", "POWER.AUTO_SLEEP_MIN"]
+    },
+    {
+      "id": "coordinates",
+      "label": "Coordinates",
+      "order": 60,
+      "advanced": true,
+      "settings": [
+        "COORDINATE.ANCHOR1_X",
+        "COORDINATE.ANCHOR1_Y",
+        "COORDINATE.ANCHOR2_OFFSET_X",
+        "COORDINATE.ANCHOR2_OFFSET_Y",
+        "COORDINATE.TOOLRACK_OFFSET_X",
+        "COORDINATE.TOOLRACK_OFFSET_Y",
+        "COORDINATE.TOOLRACK_Z",
+        "COORDINATE.ROTATION_OFFSET_X",
+        "COORDINATE.ROTATION_OFFSET_Y",
+        "COORDINATE.ROTATION_OFFSET_Z",
+        "COORDINATE.ANCHOR_WIDTH",
+        "COORDINATE.ANCHOR_LENGTH",
+        "COORDINATE.WORKSIZE_X",
+        "COORDINATE.WORKSIZE_Y",
+        "COORDINATE.CLEARANCE_X",
+        "COORDINATE.CLEARANCE_Y",
+        "COORDINATE.CLEARANCE_Z"
+      ]
+    },
+    {
+      "id": "motion",
+      "label": "Motion",
+      "order": 70,
+      "advanced": true,
+      "settings": [
+        "DEFAULT_FEED_RATE",
+        "DEFAULT_SEEK_RATE",
+        "ALPHA_MAX_RATE",
+        "BETA_MAX_RATE",
+        "GAMMA_MAX_RATE",
+        "DELTA_MAX_RATE",
+        "EPSILON_MAX_RATE",
+        "ACCELERATION",
+        "DELTA_ACCELERATION",
+        "EPSILON_ACCELERATION"
+      ]
+    },
+    {
+      "id": "wifi",
+      "label": "Wi-Fi",
+      "order": 80,
+      "advanced": true,
+      "settings": ["WIFI.MACHINE_NAME"]
+    },
+    {
+      "id": "atc-motion",
+      "label": "Automatic tool changer",
+      "order": 90,
+      "advanced": true,
+      "settings": [
+        "ATC.HOMING_RETRACT_MM",
+        "ATC.ACTION_MM",
+        "ATC.DETECTOR.DETECT_RATE_MM_S",
+        "ATC.DETECTOR.DETECT_TRAVEL_MM",
+        "ATC.SAFE_Z_MM",
+        "ATC.SAFE_Z_EMPTY_MM",
+        "ATC.SAFE_Z_OFFSET_MM",
+        "ATC.FAST_Z_RATE_MM_M",
+        "ATC.SLOW_Z_RATE_MM_M",
+        "ATC.MARGIN_RATE_MM_M",
+        "ATC.PROBE.FAST_RATE_MM_M",
+        "ATC.PROBE.SLOW_RATE_MM_M",
+        "ATC.PROBE.RETRACT_MM"
+      ]
+    },
+    {
+      "id": "laser",
+      "label": "Laser",
+      "order": 100,
+      "advanced": true,
+      "settings": [
+        "LASER_MODULE_TEST_POWER",
+        "LASER_MODULE_MAXIMUM_POWER",
+        "LASER_MODULE_MINIMUM_POWER",
+        "LASER_MODULE_OFFSET_X",
+        "LASER_MODULE_OFFSET_Y",
+        "LASER_MODULE_OFFSET_Z",
+        "TEMPERATURESWITCH.SPINDLE.COOLDOWN_POWER_LASER"
+      ]
+    },
+    {
+      "id": "z-probe",
+      "label": "Z-probe",
+      "order": 110,
+      "advanced": true,
+      "settings": [
+        "ZPROBE.SLOW_FEEDRATE",
+        "ZPROBE.FAST_FEEDRATE",
+        "ZPROBE.RETURN_FEEDRATE",
+        "ZPROBE.PROBE_HEIGHT",
+        "ZPROBE.MAX_Z"
+      ]
+    },
+    {
+      "id": "spindle",
+      "label": "Spindle",
+      "order": 120,
+      "advanced": true,
+      "settings": [
+        "SPINDLE.DEFAULT_RPM",
+        "TEMPERATURESWITCH.SPINDLE.THRESHOLD_TEMP",
+        "TEMPERATURESWITCH.SPINDLE.COOLDOWN_POWER_INIT",
+        "TEMPERATURESWITCH.SPINDLE.COOLDOWN_POWER_STEP",
+        "TEMPERATURESWITCH.SPINDLE.COOLDOWN_DELAY",
+        "TEMPERATURE_CONTROL.SPINDLE.MAX_TEMP"
+      ]
+    },
+    {
+      "id": "wireless-probe",
+      "label": "Wireless probe",
+      "order": 130,
+      "advanced": true,
+      "settings": ["WP.MIN_VOLTAGE", "WP.MAX_VOLTAGE"]
+    },
+    {
+      "id": "future-use",
+      "label": "Other settings for future use",
+      "order": 140,
+      "advanced": false,
+      "settings": [
+        "SOFT_ENDSTOP.ENABLE",
+        "SOFT_ENDSTOP.X_MIN",
+        "SOFT_ENDSTOP.Y_MIN",
+        "SOFT_ENDSTOP.Z_MIN",
+        "LASER_MODULE_CLUSTERING",
+        "SPINDLE.CONTROL_SMOOTHING",
+        "MAIN_BUTTON_LONG_PRESS_ENABLE",
+        "PLAYSPINDLEFANVALUE",
+        "*MAINBOARD.VIDEO_STREAM_FRAMESIZE",
+        "*MAINBOARD.VIDEO_REC_FRAMESIZE",
+        "*MAINBOARD.TIME_INTERVAL_FRAMES",
+        "*MAINBOARD.FRAMES_OF_ONE_FILE"
+      ]
+    }
+  ],
   "settings": {
     "USER_SETTING_START": {
       "label": "User settings enabled",
@@ -133,7 +317,7 @@
     "COORDINATE.TOOLRACK_OFFSET_X": {
       "label": "Tool rack X offset",
       "description": "X offset from anchor 1 to the tool rack reference position.",
-      "group": "other",
+      "group": "machine",
       "type": "float",
       "unit": "mm",
       "step": 0.001
@@ -141,7 +325,7 @@
     "COORDINATE.TOOLRACK_OFFSET_Y": {
       "label": "Tool rack Y offset",
       "description": "Y offset from anchor 1 to the tool rack reference position.",
-      "group": "other",
+      "group": "machine",
       "type": "float",
       "unit": "mm",
       "step": 0.001
@@ -149,7 +333,7 @@
     "COORDINATE.TOOLRACK_Z": {
       "label": "Tool rack Z position",
       "description": "Machine-coordinate Z position used by the automatic tool changer.",
-      "group": "other",
+      "group": "machine",
       "type": "float",
       "unit": "mm",
       "step": 0.001
@@ -285,7 +469,7 @@
     "EPSILON_MAX_RATE": {
       "label": "Maximum tool-changer rate",
       "description": "Maximum automatic tool-changer movement rate.",
-      "group": "other",
+      "group": "machine",
       "type": "float",
       "unit": "mm/min",
       "step": 0.1
@@ -309,7 +493,7 @@
     "EPSILON_ACCELERATION": {
       "label": "Tool-changer acceleration",
       "description": "Acceleration used by the automatic tool changer.",
-      "group": "other",
+      "group": "machine",
       "type": "float",
       "unit": "mm/s²",
       "step": 0.1
@@ -323,7 +507,7 @@
     "ATC.HOMING_RETRACT_MM": {
       "label": "Tool changer homing retract",
       "description": "Distance retracted after the tool changer reaches its homing switch.",
-      "group": "other",
+      "group": "machine",
       "type": "float",
       "unit": "mm",
       "step": 0.01
@@ -331,7 +515,7 @@
     "ATC.ACTION_MM": {
       "label": "Tool changer action distance",
       "description": "Actuator travel used when releasing a tool.",
-      "group": "other",
+      "group": "machine",
       "type": "float",
       "unit": "mm",
       "step": 0.01
@@ -339,7 +523,7 @@
     "ATC.DETECTOR.DETECT_RATE_MM_S": {
       "label": "Tool detection rate",
       "description": "Movement speed used while detecting a tool.",
-      "group": "other",
+      "group": "machine",
       "type": "float",
       "unit": "mm/s",
       "step": 0.1
@@ -347,7 +531,7 @@
     "ATC.DETECTOR.DETECT_TRAVEL_MM": {
       "label": "Tool detection travel",
       "description": "Back-and-forth travel used while detecting a tool.",
-      "group": "other",
+      "group": "machine",
       "type": "float",
       "unit": "mm",
       "step": 0.1
@@ -355,7 +539,7 @@
     "ATC.SAFE_Z_MM": {
       "label": "Safe Z with tool",
       "description": "Safe Z position used while a tool is clamped.",
-      "group": "other",
+      "group": "machine",
       "type": "float",
       "unit": "mm",
       "step": 0.1
@@ -363,7 +547,7 @@
     "ATC.SAFE_Z_EMPTY_MM": {
       "label": "Safe Z without tool",
       "description": "Safe Z position used while no tool is clamped.",
-      "group": "other",
+      "group": "machine",
       "type": "float",
       "unit": "mm",
       "step": 0.1
@@ -371,7 +555,7 @@
     "ATC.SAFE_Z_OFFSET_MM": {
       "label": "Tool changer slow-zone offset",
       "description": "Z distance before the tool changer switches to its slow movement rate.",
-      "group": "other",
+      "group": "machine",
       "type": "float",
       "unit": "mm",
       "step": 0.1
@@ -379,7 +563,7 @@
     "ATC.FAST_Z_RATE_MM_M": {
       "label": "Tool changer fast Z rate",
       "description": "Fast Z-axis rate used during automatic tool changes.",
-      "group": "other",
+      "group": "machine",
       "type": "float",
       "unit": "mm/min",
       "step": 0.1
@@ -387,7 +571,7 @@
     "ATC.SLOW_Z_RATE_MM_M": {
       "label": "Tool changer slow Z rate",
       "description": "Slow Z-axis rate used during automatic tool changes.",
-      "group": "other",
+      "group": "machine",
       "type": "float",
       "unit": "mm/min",
       "step": 0.1
@@ -395,7 +579,7 @@
     "ATC.MARGIN_RATE_MM_M": {
       "label": "Margin scan rate",
       "description": "X/Y movement rate used while scanning the work margin.",
-      "group": "other",
+      "group": "machine",
       "type": "float",
       "unit": "mm/min",
       "step": 0.1
@@ -403,7 +587,7 @@
     "ATC.PROBE.FAST_RATE_MM_M": {
       "label": "Tool probe fast rate",
       "description": "Fast Z-axis rate used during tool probing.",
-      "group": "other",
+      "group": "machine",
       "type": "float",
       "unit": "mm/min",
       "step": 0.1
@@ -411,7 +595,7 @@
     "ATC.PROBE.SLOW_RATE_MM_M": {
       "label": "Tool probe slow rate",
       "description": "Slow Z-axis rate used during tool probing.",
-      "group": "other",
+      "group": "machine",
       "type": "float",
       "unit": "mm/min",
       "step": 0.1
@@ -419,7 +603,7 @@
     "ATC.PROBE.RETRACT_MM": {
       "label": "Tool probe retract distance",
       "description": "Distance retracted after the tool probe is triggered.",
-      "group": "other",
+      "group": "machine",
       "type": "float",
       "unit": "mm",
       "step": 0.01
@@ -604,7 +788,7 @@
     "WP.MIN_VOLTAGE": {
       "label": "Wireless probe charge-start voltage",
       "description": "Battery voltage where wireless-probe charging starts.",
-      "group": "other",
+      "group": "machine",
       "type": "float",
       "unit": "V",
       "step": 0.01
@@ -612,7 +796,7 @@
     "WP.MAX_VOLTAGE": {
       "label": "Wireless probe charge-stop voltage",
       "description": "Battery voltage where wireless-probe charging stops.",
-      "group": "other",
+      "group": "machine",
       "type": "float",
       "unit": "V",
       "step": 0.01
@@ -672,7 +856,7 @@
     "MAIN_BUTTON_LONG_PRESS_ENABLE": {
       "label": "Pressing the front main button will",
       "description": "Selects the action performed by a long press of the front main button.",
-      "group": "machine",
+      "group": "other",
       "type": "string",
       "options": [
         {"value": "None", "label": "do nothing"},
@@ -684,7 +868,7 @@
     "PLAYSPINDLEFANVALUE": {
       "label": "Playback spindle fan power",
       "description": "Spindle fan power used during file playback.",
-      "group": "machine",
+      "group": "other",
       "type": "float",
       "unit": "%",
       "min": 0,

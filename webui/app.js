@@ -10,6 +10,7 @@ const rawStatus = document.querySelector('#raw-status');
 const rawSave = document.querySelector('#save-raw');
 const settingsForm = document.querySelector('#settings-form');
 const rawSettings = document.querySelector('#raw-settings');
+const advancedMode = document.querySelector('#advanced-mode');
 const api = Object.freeze({
   firmwareInfo: '/api/firmware/info',
   configuration: '/api/config',
@@ -18,7 +19,8 @@ const api = Object.freeze({
   wifiDiagnostics: '/api/wifi/diagnostics',
 });
 const tabs = [...document.querySelectorAll('.tabs [role="tab"]')];
-let settingsSchema = {groups: {}, settings: {}};
+let settingsSchema = {groups: {}, sections: [], settings: {}};
+let settingLayout = new Map();
 let configurationRecords = [];
 let duplicateCount = 0;
 let rawBaseline = null;
@@ -53,6 +55,33 @@ tabs.forEach((tab, index) => {
 /** Returns schema metadata for an exact configuration key, ignoring key case. */
 function definitionFor(key) {
   return settingsSchema.settings?.[normalizeKey(key)] ?? null;
+}
+
+/** Indexes source-ordered config.txt sections for grouping and advanced mode. */
+function rebuildLayoutIndex() {
+  settingLayout = new Map();
+  for (const [sectionIndex, section] of (settingsSchema.sections ?? []).entries()) {
+    for (const [settingIndex, key] of (section.settings ?? []).entries()) {
+      settingLayout.set(normalizeKey(key), {
+        id: section.id ?? `section-${sectionIndex}`,
+        label: section.label ?? section.id ?? 'Settings',
+        order: section.order ?? sectionIndex,
+        settingOrder: settingIndex,
+        advanced: section.advanced === true,
+      });
+    }
+  }
+}
+
+/** Returns source-file layout metadata for one effective key. */
+function layoutFor(key) {
+  return settingLayout.get(normalizeKey(key)) ?? {
+    id: 'unclassified',
+    label: 'Other',
+    order: 1000,
+    settingOrder: 1000,
+    advanced: false,
+  };
 }
 
 /** Returns user-facing bounds and units without changing stored-value metadata. */
@@ -135,6 +164,10 @@ function rawIsDirty() {
 /** Recomputes dirty markers, save buttons, summaries, and raw-editor state. */
 function updateState() {
   const rows = [...settings.querySelectorAll('.setting-row')];
+  const showAdvanced = advancedMode.checked;
+  for (const element of settings.querySelectorAll('[data-advanced="true"]')) {
+    element.hidden = !showAdvanced;
+  }
   const changed = rows.filter(item => {
     const dirty = rowIsDirty(item);
     item.classList.toggle('is-modified', dirty);
@@ -147,7 +180,9 @@ function updateState() {
   const duplicateText = duplicateCount
     ? ` · ${duplicateCount} duplicate entr${duplicateCount === 1 ? 'y' : 'ies'} collapsed; latest values shown`
     : '';
-  summary.textContent = `${existing} existing setting${existing === 1 ? '' : 's'} loaded${duplicateText}${changed.length ? ` · ${changed.length} unsaved change${changed.length === 1 ? '' : 's'}` : ''}`;
+  const hiddenAdvanced = showAdvanced ? 0 : rows.filter(item => item.dataset.advanced === 'true').length;
+  const advancedText = hiddenAdvanced ? ` · ${hiddenAdvanced} advanced settings hidden` : '';
+  summary.textContent = `${existing} existing setting${existing === 1 ? '' : 's'} loaded${duplicateText}${advancedText}${changed.length ? ` · ${changed.length} unsaved change${changed.length === 1 ? '' : 's'}` : ''}`;
 
   const dirtyRaw = rawIsDirty();
   rawEditor.classList.toggle('is-modified', dirtyRaw);
@@ -249,8 +284,10 @@ function row(setting = {key: '', value: ''}, isNew = false, intervalSeconds = 1)
   const reset = fragment.querySelector('.reset');
   const identity = fragment.querySelector('.setting-identity');
   const definition = definitionFor(setting.key);
+  const layout = layoutFor(setting.key);
   const displayed = displayValue(setting.key, setting.value, intervalSeconds);
   item.dataset.isNew = String(isNew);
+  item.dataset.advanced = String(!isNew && layout.advanced);
   item.dataset.originalStored = setting.value;
   item.dataset.originalCanonicalStored = canonicalStoredValue(
     definition,
@@ -291,6 +328,25 @@ function row(setting = {key: '', value: ''}, isNew = false, intervalSeconds = 1)
   return fragment;
 }
 
+/** Appends one source-defined subgroup heading within Machine Settings. */
+function appendSubgroup(section) {
+  const heading = document.createElement('tr');
+  heading.className = 'setting-subgroup';
+  heading.dataset.advanced = String(section.advanced);
+  const cell = document.createElement('th');
+  cell.colSpan = 2;
+  cell.scope = 'rowgroup';
+  cell.textContent = section.label;
+  if (section.advanced) {
+    const badge = document.createElement('span');
+    badge.className = 'advanced-badge';
+    badge.textContent = 'Advanced';
+    cell.append(badge);
+  }
+  heading.append(cell);
+  settings.append(heading);
+}
+
 /** Appends one full-width group heading followed by its setting rows. */
 function appendGroup(name, group, records, isNew = false, intervalSeconds = 1) {
   if (records.length === 0) return;
@@ -309,7 +365,15 @@ function appendGroup(name, group, records, isNew = false, intervalSeconds = 1) {
   cell.append(label, detail);
   heading.append(cell);
   settings.append(heading);
-  records.forEach(record => settings.append(row(record, isNew, intervalSeconds)));
+  let priorSection = null;
+  for (const record of records) {
+    const section = layoutFor(record.key);
+    if (name === 'machine' && section.id !== priorSection) {
+      appendSubgroup(section);
+      priorSection = section.id;
+    }
+    settings.append(row(record, isNew, intervalSeconds));
+  }
 }
 
 /** Collapses duplicate keys case-insensitively while retaining the last value. */
@@ -326,7 +390,13 @@ function renderTable() {
   const records = effectiveSettings(configurationRecords);
   const storedInterval = records.find(record => normalizeKey(record.key) === '*MAINBOARD.TIME_INTERVAL_FRAMES');
   const intervalSeconds = Math.max(1, Number(storedInterval?.value) / 1000 || 1);
-  const ordered = [...records].sort((left, right) => left.key.localeCompare(right.key));
+  const ordered = [...records].sort((left, right) => {
+    const leftLayout = layoutFor(left.key);
+    const rightLayout = layoutFor(right.key);
+    return leftLayout.order - rightLayout.order ||
+      leftLayout.settingOrder - rightLayout.settingOrder ||
+      left.key.localeCompare(right.key);
+  });
   const fallbackGroups = {
     camera: {label: 'Camera Settings', description: 'Video stream and time-lapse recording.', order: 10},
     machine: {label: 'Machine Settings', description: 'Operation, motion, safety, accessories, and connectivity.', order: 20},
@@ -383,11 +453,12 @@ async function loadConfiguration() {
   rawSummary.textContent = 'Loading the raw configuration file…';
   const [configuration, schema, rawResult] = await Promise.all([
     json(api.configuration),
-    json(api.settingsSchema).catch(() => ({groups: {}, settings: {}})),
+    json(api.settingsSchema).catch(() => ({groups: {}, sections: [], settings: {}})),
     text(api.configurationRaw).then(value => ({value})).catch(error => ({error})),
   ]);
   if (!Array.isArray(configuration.settings)) throw new Error('Configuration response has no settings array');
   settingsSchema = schema;
+  rebuildLayoutIndex();
   configurationRecords = configuration.settings;
   renderTable();
   if (rawResult.error) {
@@ -518,6 +589,7 @@ async function switchSettingsView(nextView) {
   document.querySelector('#raw-view-button').classList.toggle('secondary', nextView !== 'raw');
   document.querySelector('#reload-settings').hidden = nextView !== 'table';
   document.querySelector('#add-setting').hidden = nextView !== 'table';
+  advancedMode.closest('.advanced-toggle').hidden = nextView !== 'table';
   if (nextView === 'raw') rawEditor.focus();
 }
 
@@ -536,6 +608,7 @@ async function load() {
 
 document.querySelector('#table-view-button').addEventListener('click', () => switchSettingsView('table'));
 document.querySelector('#raw-view-button').addEventListener('click', () => switchSettingsView('raw'));
+advancedMode.addEventListener('change', updateState);
 document.querySelector('#reload-settings').addEventListener('click', async () => {
   if (tableIsDirty() && !window.confirm('Discard unsaved table changes and reload config.txt?')) return;
   await loadConfiguration();

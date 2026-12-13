@@ -76,9 +76,16 @@ class WebUiSourceTests(unittest.TestCase):
         self.assertIn("latest values shown", self.javascript)
         self.assertIn("definitionFor(setting.key)?.group ?? 'other'", self.javascript)
         self.assertIn("localeCompare", self.javascript)
+        advanced = self.document.with_attribute("id", "advanced-mode")[0]
+        self.assertEqual(advanced["type"], "checkbox")
+        self.assertEqual(advanced["role"], "switch")
+        self.assertNotIn("checked", advanced)
+        self.assertIn("appendSubgroup", self.javascript)
+        self.assertIn("advanced settings hidden", self.javascript)
+        self.assertIn("advancedMode.addEventListener('change', updateState)", self.javascript)
 
     def test_settings_schema_defines_user_labels_types_and_constraints(self) -> None:
-        self.assertEqual(self.schema["version"], 2)
+        self.assertEqual(self.schema["version"], 3)
         self.assertEqual(len(self.schema["settings"]), 81)
         allowed_types = {"boolean", "integer", "float", "string"}
         internal_terms = {"mainboard", "controller", "esp32-local", "motion controller"}
@@ -150,6 +157,55 @@ class WebUiSourceTests(unittest.TestCase):
         self.assertEqual(
             long_press["options"][-1]["label"], "initiate a tool change"
         )
+
+    def test_schema_preserves_config_sections_and_advanced_boundary(self) -> None:
+        sections = self.schema["sections"]
+        listed = [key for section in sections for key in section["settings"]]
+        self.assertEqual(len(listed), 81)
+        self.assertEqual(len(listed), len(set(listed)))
+        self.assertEqual(set(listed), set(self.schema["settings"]))
+        self.assertEqual(
+            [section["label"] for section in sections],
+            [
+                "Configuration",
+                "Fixed settings",
+                "Vacuum",
+                "Light",
+                "Safety",
+                "Power management",
+                "Coordinates",
+                "Motion",
+                "Wi-Fi",
+                "Automatic tool changer",
+                "Laser",
+                "Z-probe",
+                "Spindle",
+                "Wireless probe",
+                "Other settings for future use",
+            ],
+        )
+        self.assertEqual(
+            sum(len(section["settings"]) for section in sections if section["advanced"]),
+            61,
+        )
+        by_key = {
+            key: section
+            for section in sections
+            for key in section["settings"]
+        }
+        self.assertFalse(by_key["POWER.AUTO_SLEEP"]["advanced"])
+        self.assertTrue(by_key["COORDINATE.ANCHOR1_X"]["advanced"])
+        self.assertTrue(by_key["ATC.ACTION_MM"]["advanced"])
+        self.assertFalse(by_key["SOFT_ENDSTOP.ENABLE"]["advanced"])
+        for key in (
+            "COORDINATE.TOOLRACK_Z",
+            "EPSILON_MAX_RATE",
+            "ATC.ACTION_MM",
+            "WP.MIN_VOLTAGE",
+        ):
+            self.assertEqual(self.schema["settings"][key]["group"], "machine")
+        for key in ("MAIN_BUTTON_LONG_PRESS_ENABLE", "PLAYSPINDLEFANVALUE"):
+            self.assertEqual(self.schema["settings"][key]["group"], "other")
 
     def test_schema_drives_selects_and_numeric_input_validation(self) -> None:
         self.assertIn("/settings-schema.json", self.javascript)
