@@ -6,12 +6,20 @@ import hashlib
 import http.client
 import os
 import re
+import sys
 import time
 import uuid
 
 import pytest
 
-from tests.hardware.hil_file_transfer import download_file, temporary_file_replacement
+from tests.hardware.hil_file_transfer import (
+    FILE_CANCEL,
+    FILE_COMMAND,
+    FILE_MD5,
+    download_file,
+    temporary_file_replacement,
+    upload_file,
+)
 from tests.hardware.hil_protocol import (
     GENERAL_COMMAND,
     SINGLE_COMMAND,
@@ -174,6 +182,25 @@ def _play_status(client: TcpProtocolClient, record) -> bytes:
     _record_frames(record, "streamed-play-status", frames)
     assert not any(_CONTROLLER_RX_ALARM in frame.payload for frame in frames), frames
     return _payload_for(frames, PLAY_STATUS)
+
+
+def _wait_for_play_payload(
+    client: TcpProtocolClient,
+    expected: bytes,
+    record,
+    timeout_seconds: float = 15.0,
+) -> list[bytes]:
+    """Polls the public play status until one exact lifecycle state appears."""
+
+    observations: list[bytes] = []
+    deadline = time.monotonic() + timeout_seconds
+    while time.monotonic() < deadline:
+        payload = _play_status(client, record)
+        observations.append(payload)
+        if payload == expected:
+            return observations
+        time.sleep(0.05)
+    pytest.fail(f"streamed play did not expose {expected!r}: {observations!r}")
 
 
 def _runtime_counters(client: TcpProtocolClient, record) -> tuple[int, int]:
@@ -431,6 +458,197 @@ def test_physical_comment_only_streamed_play_roundtrip(
     finally:
         control.close()
         status.close()
+
+
+@pytest.mark.hardware
+@pytest.mark.mutating
+@pytest.mark.controller
+@pytest.mark.sd
+@pytest.mark.tcp
+@pytest.mark.requirement("OWN-001")
+@pytest.mark.requirement("OWN-005")
+@pytest.mark.requirement("OWN-006")
+@pytest.mark.requirement("OWN-007")
+def test_streamed_play_ownership_isolated_and_released_on_disconnect(
+    tcp_host: str,
+    hil_evidence,
+) -> None:
+    """Exercises competing play, file ownership, and disconnect release."""
+
+    _require_physical_playback()
+    connected_indices = _connected_axis_indices()
+    suffix = uuid.uuid4().hex[:4].upper()
+    primary_path = f"/sd/Z1OWN{suffix}A.NC"
+    missing_one = f"/sd/Z1OWN{suffix}M1.NC"
+    missing_two = f"/sd/Z1OWN{suffix}M2.NC"
+    primary_content = b"".join(
+        f"; ownership primary line {line:04d}\n".encode("ascii")
+        for line in range(2048)
+    )
+    primary_active = (
+        primary_path.encode("ascii")
+        + b"|"
+        + hashlib.md5(primary_content).hexdigest().encode("ascii")
+    )
+    open_error = b"Error:open file failed[P0]"
+
+    setup = TcpProtocolClient(tcp_host)
+    uploaded_paths: list[str] = []
+    player: TcpProtocolClient | None = None
+    competitor: TcpProtocolClient | None = None
+    transfer: TcpProtocolClient | None = None
+    status: TcpProtocolClient | None = None
+    try:
+        upload_file(setup, primary_path, primary_content)
+        uploaded_paths.append(primary_path)
+        setup.close()
+
+        player = TcpProtocolClient(tcp_host)
+        competitor = TcpProtocolClient(tcp_host)
+        transfer = TcpProtocolClient(tcp_host)
+        status = TcpProtocolClient(tcp_host)
+        before_coordinates = _coordinates(_idle_status(status))
+
+        # Retain a download owner without consuming its first data phase. Play
+        # must remain independently claimable by another physical connection.
+        transfer.send(FILE_COMMAND, f"download {primary_path}".encode("ascii"))
+        transfer_start = transfer.receive(
+            5.0, terminal_types=frozenset({FILE_MD5, FILE_CANCEL})
+        )
+        _record_frames(hil_evidence, "retained-download-owner", transfer_start)
+        assert any(frame.frame_type == FILE_MD5 for frame in transfer_start), [
+            (hex(frame.frame_type), frame.payload) for frame in transfer_start
+        ]
+
+        player.send(GENERAL_COMMAND, f"play {primary_path}".encode("ascii"))
+        prepared = player.receive(
+            2.0, terminal_types=frozenset({PLAY_STATUS})
+        )
+        _record_frames(hil_evidence, "primary-play-preparation", prepared)
+        assert _payload_for(prepared, PLAY_STATUS) == b"|"
+        _wait_for_play_payload(status, primary_active, hil_evidence)
+
+        competitor.send(GENERAL_COMMAND, f"play {missing_one}".encode("ascii"))
+        competing_responses = competitor.receive(0.75)
+        _record_frames(
+            hil_evidence, "competing-play-responses", competing_responses
+        )
+        assert not competing_responses, [
+            (hex(frame.frame_type), frame.payload) for frame in competing_responses
+        ]
+        retained = _wait_for_play_payload(
+            status, primary_active, hil_evidence, timeout_seconds=2.0
+        )
+
+        cancelled = transfer.exchange_until(
+            FILE_CANCEL,
+            b"",
+            frozenset({FILE_CANCEL}),
+            3.0,
+        )
+        _record_frames(hil_evidence, "release-download-owner", cancelled)
+        assert any(frame.frame_type == FILE_CANCEL for frame in cancelled)
+        _wait_for_play_payload(
+            status, primary_active, hil_evidence, timeout_seconds=2.0
+        )
+
+        # Disconnect is the public release event for the physical play owner.
+        player.close()
+        player = None
+        time.sleep(0.25)
+        competitor.send(GENERAL_COMMAND, f"play {missing_one}".encode("ascii"))
+        accepted_failure = competitor.receive(
+            3.0, terminal_types=frozenset({0x90})
+        )
+        _record_frames(
+            hil_evidence, "accepted-open-failure-after-disconnect", accepted_failure
+        )
+        assert any(
+            frame.frame_type == 0x90 and frame.payload == open_error
+            for frame in accepted_failure
+        ), [(hex(frame.frame_type), frame.payload) for frame in accepted_failure]
+
+        # OWN-007 retains the accepted claimant despite the failed local open.
+        # A third physical connection must therefore still be suppressed.
+        status.send(GENERAL_COMMAND, f"play {missing_two}".encode("ascii"))
+        retained_after_failure = status.receive(0.75)
+        _record_frames(
+            hil_evidence,
+            "competing-play-after-open-failure",
+            retained_after_failure,
+        )
+        assert not any(
+            frame.frame_type == PLAY_STATUS or frame.payload == open_error
+            for frame in retained_after_failure
+        ), [
+            (hex(frame.frame_type), frame.payload)
+            for frame in retained_after_failure
+        ]
+
+        time.sleep(1.1)
+        competitor.close()
+        competitor = None
+        time.sleep(0.25)
+        status.send(GENERAL_COMMAND, f"play {missing_two}".encode("ascii"))
+        released_failure = status.receive(
+            3.0, terminal_types=frozenset({0x90})
+        )
+        _record_frames(
+            hil_evidence, "accepted-open-failure-after-second-disconnect",
+            released_failure,
+        )
+        assert any(
+            frame.frame_type == 0x90 and frame.payload == open_error
+            for frame in released_failure
+        ), [(hex(frame.frame_type), frame.payload) for frame in released_failure]
+        status.close()
+        status = None
+
+        _wait_for_play_payload(transfer, b"|", hil_evidence)
+
+        after_coordinates = _coordinates(_idle_status(transfer))
+        _assert_connected_axes_unchanged(
+            before_coordinates, after_coordinates, connected_indices
+        )
+        hil_evidence({
+            "operation": "streamed-play-ownership",
+            "file_owner_coexisted_with_play": True,
+            "competing_play_response_count": len(competing_responses),
+            "retained_primary_observations": len(retained),
+            "open_failure_claim_retained": True,
+            "disconnect_release_count": 2,
+            "connected_axes": [
+                _AXIS_NAMES[index] for index in connected_indices
+            ],
+        })
+    finally:
+        body_failed = sys.exc_info()[0] is not None
+        try:
+            if transfer is not None:
+                transfer.exchange(FILE_CANCEL, b"", 2.0)
+                _abort_active_play(transfer, transfer, hil_evidence)
+        finally:
+            setup.close()
+            for client in (player, competitor, transfer, status):
+                if client is not None:
+                    client.close()
+            cleanup = TcpProtocolClient(tcp_host)
+            try:
+                cleanup_errors: list[str] = []
+                for path in uploaded_paths:
+                    try:
+                        _remove_path(cleanup, path)
+                    except Exception as error:
+                        cleanup_errors.append(f"{path}: {error}")
+                if cleanup_errors:
+                    hil_evidence({
+                        "operation": "streamed-play-ownership-cleanup",
+                        "errors": cleanup_errors,
+                    })
+                    if not body_failed:
+                        raise AssertionError(cleanup_errors)
+            finally:
+                cleanup.close()
 
 
 @pytest.mark.hardware

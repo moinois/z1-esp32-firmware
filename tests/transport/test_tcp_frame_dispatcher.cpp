@@ -2,7 +2,7 @@
 #include "test.hpp"
 #include "application/transport/tcp_frame_dispatcher.hpp"
 
-TEST_CASE(tcp_dispatcher_routes_local_and_controller_targets) {
+TEST_CASE(tcp_dispatcher_claims_play_before_reaching_both_selected_sinks) {
     firmware::application::Router router;
     int local_calls = 0;
     int controller_calls = 0;
@@ -12,6 +12,47 @@ TEST_CASE(tcp_dispatcher_routes_local_and_controller_targets) {
     firmware::application::TcpFrameDispatcher dispatcher(router, sinks);
     const firmware::core::Frame frame{
         firmware::core::protocol::general_command, {'p', 'l', 'a', 'y'}};
+    firmware::application::TcpClientSession session({});
+    dispatcher.dispatch(session, frame);
+    REQUIRE_EQ(local_calls, 1);
+    REQUIRE_EQ(controller_calls, 1);
+    REQUIRE(router.ownership().is_play_owner(session.identity()));
+}
+
+TEST_CASE(tcp_dispatcher_consumes_competing_play_before_either_sink) {
+    firmware::application::Router router;
+    int local_calls = 0;
+    int controller_calls = 0;
+    firmware::application::TcpDispatchSinks sinks;
+    sinks.controller = [&](auto&, const auto&) { ++controller_calls; };
+    sinks.local_command = [&](auto&, const auto&) { ++local_calls; };
+    firmware::application::TcpFrameDispatcher dispatcher(router, sinks);
+    const firmware::core::Frame frame{
+        firmware::core::protocol::general_command,
+        {'p', 'l', 'a', 'y', ' ', 'x'}};
+    firmware::application::TcpClientSession owner(
+        {firmware::application::HostTransport::tcp, 0U, 1U});
+    firmware::application::TcpClientSession competitor(
+        {firmware::application::HostTransport::tcp, 1U, 1U});
+
+    dispatcher.dispatch(owner, frame);
+    dispatcher.dispatch(competitor, frame);
+
+    REQUIRE_EQ(local_calls, 1);
+    REQUIRE_EQ(controller_calls, 1);
+    REQUIRE(router.ownership().is_play_owner(owner.identity()));
+}
+
+TEST_CASE(tcp_dispatcher_keeps_independent_local_and_controller_targets) {
+    firmware::application::Router router;
+    int local_calls = 0;
+    int controller_calls = 0;
+    firmware::application::TcpDispatchSinks sinks;
+    sinks.controller = [&](auto&, const auto&) { ++controller_calls; };
+    sinks.local_command = [&](auto&, const auto&) { ++local_calls; };
+    firmware::application::TcpFrameDispatcher dispatcher(router, sinks);
+    const firmware::core::Frame frame{
+        firmware::core::protocol::general_command, {'M', '9', '4', '2'}};
     firmware::application::TcpClientSession session({});
     dispatcher.dispatch(session, frame);
     REQUIRE_EQ(local_calls, 1);

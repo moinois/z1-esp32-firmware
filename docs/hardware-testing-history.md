@@ -1498,3 +1498,61 @@ history and are not superseded or counted as passing evidence.
 
 After the final run, Z1 mains power was disabled and the Shelly reported the
 output off at 0 W.
+
+## Exact TCP WLAN scan and streamed-play ownership closure (2026-12-13)
+
+Requirement-driven review of the remaining `Partial` rows found that the
+physical WLAN test stopped after the first response frame. It therefore proved
+only that scan progress began, not that the installed target returned the
+observation list and terminal response. A direct pre-fix probe also showed that
+the implementation emitted the complete 26-byte UTF-8 message while NET-042
+requires the exact 21-byte legacy prefix retained by the original firmware.
+The command now emits those exact 21 bytes. The HIL exchange waits for the
+terminal `0x84` or failure `0x85` frame and validates the prefix, every complete
+formatted observation, RSSI order, selection count, size limits, and exact
+`ok\r\n` terminator without retaining SSIDs in its report.
+
+The ownership review found three target-composition defects rather than a
+specification gap. TCP play reached the controller before ownership was
+claimed, so a competing request could leak through. USB prepared local play but
+did not forward the accepted command to the controller. Both paths also
+released play ownership after a local open failure, contrary to OWN-007. TCP
+dispatch now claims synchronously before either sink, the USB path forwards an
+accepted play explicitly, and local open failure retains the claim until an
+ordinary release condition. Host tests cover accepted and rejected sink
+delivery separately from unrelated dual-sink commands.
+
+The first ownership fixture used a successful replacement play during cleanup.
+Its test body passed, but cleanup conflicted with PLAY-001's normative retained
+descriptor after supersession. The final fixture instead uses unique missing
+paths for accepted ownership probes, so it can prove failed-open retention and
+disconnect release without weakening production behavior. Earlier reports
+named `z1-streamed-play-ownership-20261213.json`,
+`z1-streamed-play-ownership-pass-20261213.json`, and
+`z1-streamed-play-ownership-final-20261213.json` remain diagnostic FAIL history
+and are not counted as passing evidence.
+
+Fail-first review found zero `FAIL` entries in both final reports:
+
+- `build/hil/z1-wlan-tcp-exact-20261213.json` observed nine complete RF scan
+  records in 175 formatted bytes, exact `0x83`, `0x83`, `0x84` response types,
+  the 21-byte prefix, and the terminal response through the originating TCP
+  session;
+- `build/hil/z1-streamed-play-ownership-missing-open-20261213.json` proved
+  competing-host suppression, simultaneous independent download ownership,
+  failed-open claim retention, and two independent owner-disconnect releases.
+  The comment-only physical play completed while connected XYZ coordinates
+  remained unchanged.
+
+The installed release image was 1,484,736 bytes with SHA-256
+`696b5c94b38f3ef2ff83b5825ad9002d3ee36cd4f37cf09acae6d973105a0336` and
+left `0x25840` bytes, 9 percent, free in the normative OTA slot. The approved
+HTTP OTA returned the exact success response and TCP disappearance and recovery
+were observed. No controller firmware was updated. During the final ownership
+run, local DNS resolution of `cnc.away` temporarily failed after a power cycle;
+the already verified fixed target address `192.168.8.236` was used instead, so
+the evidence covers the ESP TCP/controller behavior but does not add DNS
+evidence.
+
+After the final ownership run and evidence review, Z1 mains power was disabled
+and the Shelly reported the output off at 0 W.

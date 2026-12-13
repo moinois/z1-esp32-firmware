@@ -103,7 +103,9 @@ TEST_CASE(net_030_and_042_scan_stops_waits_and_uses_exact_active_settings) {
     REQUIRE_EQ(port.config.passive_dwell_milliseconds, 360U);
     REQUIRE_EQ(port.config.maximum_observations, 20U);
     REQUIRE_EQ(port.sent[0].type, 0x83U);
-    REQUIRE_EQ(text(port.sent[0].payload), std::string("正在扫描WiFi网络...\n"));
+    REQUIRE_EQ(port.sent[0].payload,
+               bytes("\xe6\xad\xa3\xe5\x9c\xa8\xe6\x89\xab\xe6\x8f\x8f"
+                     "\x57\x69\x46\x69\xe7\xbd\x91\xe7\xbb"));
 }
 
 TEST_CASE(net_042_scan_failure_sends_exact_error_without_line_ending) {

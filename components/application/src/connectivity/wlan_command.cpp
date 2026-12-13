@@ -21,7 +21,10 @@ constexpr WifiScanConfig user_scan_config{
 constexpr std::size_t maximum_scan_response_size = 512U;
 constexpr std::size_t maximum_connection_error_detail_size = 100U;
 constexpr std::uint32_t discovery_delay_milliseconds = 500U;
-constexpr std::string_view scanning_message = "正在扫描WiFi网络...\n";
+constexpr std::string_view scanning_message(
+    "\xe6\xad\xa3\xe5\x9c\xa8\xe6\x89\xab\xe6\x8f\x8f\x57\x69\x46\x69"
+    "\xe7\xbd\x91\xe7\xbb",
+    21U);
 constexpr std::string_view success_message = "ok\r\n";
 constexpr std::string_view connection_failure_message = "Connect error.\r\n";
 constexpr std::string_view disconnection_failure_message =

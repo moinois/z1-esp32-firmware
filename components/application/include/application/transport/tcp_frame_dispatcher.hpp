@@ -17,7 +17,10 @@ struct TcpDispatchSinks {
     std::function<void(TcpClientSession&, const HostIdentity&)> non_owner_file_data;
 };
 
-/** Applies shared routing policy and invokes all selected available sinks. */
+/** Applies shared routing policy and invokes all admitted sinks.
+ *  A conditionally forwarded play command claims ownership synchronously so
+ *  a competing host reaches neither the controller nor the local sink.
+ */
 class TcpFrameDispatcher {
 public:
     /// Creates a dispatcher using the shared ownership-aware router.

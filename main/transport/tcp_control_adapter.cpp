@@ -280,18 +280,15 @@ void handle_tcp_local_frame(firmware::application::TcpClientSession& session,
         frame.payload[0] == 'p' && frame.payload[1] == 'l' &&
         frame.payload[2] == 'a' && frame.payload[3] == 'y';
     if (is_play_command) {
-        if (!tcp_router.ownership().claim_play(session.identity())) {
-            return;
-        }
         TcpPlayPreparationAdapter play_port(session);
         auto& play_session = shared_play_session();
         const bool prepared = play_session.prepare(
             frame.payload,
             static_cast<std::uint64_t>(esp_timer_get_time() / 1000LL), play_port);
+        // The dispatcher already claimed OWN-005 before selecting both sinks.
+        // A failed prepare deliberately keeps that claim under OWN-007.
         if (prepared) {
             static_cast<void>(session.queue_frame(play_session.status_reply(play_port)));
-        } else {
-            tcp_router.ownership().release_play();
         }
         return;
     }

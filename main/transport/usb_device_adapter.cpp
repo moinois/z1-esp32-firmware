@@ -1504,15 +1504,18 @@ void consume_received_bytes(const std::uint8_t* bytes, std::size_t size) {
                     firmware::application::HostTransport::usb, 0U, 0U};
                 if (shared_host_router().ownership().claim_play(usb_identity)) {
                     auto& play_session = shared_play_session();
-                    if (play_session.prepare(
+                    const bool prepared = play_session.prepare(
                             frame.payload,
                             static_cast<std::uint64_t>(esp_timer_get_time() /
                                                        microseconds_per_millisecond),
-                            usb_play_port)) {
+                            usb_play_port);
+                    // Finish preparation before forwarding so a fast F1 start
+                    // cannot observe stale file state. A failed open still
+                    // forwards the accepted command under OWN-007.
+                    static_cast<void>(enqueue_controller_frame(frame));
+                    if (prepared) {
                         const auto response = play_session.status_reply(usb_play_port);
                         static_cast<void>(queue_usb_frame(response));
-                    } else {
-                        shared_host_router().ownership().release_play();
                     }
                 }
                 continue;

@@ -162,23 +162,82 @@ def test_recording_control_stays_inactive_and_stops_while_idle(
 @pytest.mark.readonly
 @pytest.mark.wifi
 @pytest.mark.requirement("NET-030")
-def test_wifi_scan_returns_bounded_response(protocol_client, tcp_host: str) -> None:
+@pytest.mark.requirement("NET-031")
+@pytest.mark.requirement("NET-042")
+@pytest.mark.requirement("NET-043")
+def test_wifi_scan_returns_bounded_response(
+    protocol_client, tcp_host: str, hil_evidence
+) -> None:
     def abort_if_stuck(_signum, _frame):
         raise TimeoutError("WLAN scan exceeded its 30-second budget")
 
     previous_handler = signal.signal(signal.SIGALRM, abort_if_stuck)
     signal.setitimer(signal.ITIMER_REAL, 30.0)
     try:
-        _test_wifi_scan_returns_bounded_response(protocol_client, tcp_host)
+        _test_wifi_scan_returns_bounded_response(
+            protocol_client, tcp_host, hil_evidence
+        )
     finally:
         signal.setitimer(signal.ITIMER_REAL, 0)
         signal.signal(signal.SIGALRM, previous_handler)
 
 
-def _test_wifi_scan_returns_bounded_response(protocol_client, tcp_host: str) -> None:
-    frames = protocol_client.exchange(GENERAL_COMMAND, b"wlan", 15.0)
-    assert frames
-    assert sum(len(frame.payload) for frame in frames) <= 1024
+def _test_wifi_scan_returns_bounded_response(
+    protocol_client, tcp_host: str, hil_evidence
+) -> None:
+    frames = protocol_client.exchange_until(
+        GENERAL_COMMAND,
+        b"wlan",
+        frozenset({0x84, 0x85}),
+        15.0,
+    )
+    scan_frames = [
+        frame for frame in frames if frame.frame_type in {0x83, 0x84, 0x85}
+    ]
+    assert [frame.frame_type for frame in scan_frames] == [0x83, 0x83, 0x84], [
+        (hex(frame.frame_type), frame.payload) for frame in frames
+    ]
+
+    progress, observations, terminal = scan_frames
+    expected_progress = bytes.fromhex(
+        "e6 ad a3 e5 9c a8 e6 89 ab e6 8f 8f 57 69 46 69 e7 bd 91 e7 bb"
+    )
+    assert progress.payload == expected_progress
+    assert len(observations.payload) <= 512
+    assert terminal.payload == b"ok\r\n"
+
+    # A full response ends at a line boundary. Only the normative 512-byte
+    # truncation is permitted to split its final line.
+    if len(observations.payload) < 512:
+        assert not observations.payload or observations.payload.endswith(b"\n")
+    complete_lines = observations.payload.split(b"\n")
+    if complete_lines and complete_lines[-1]:
+        complete_lines.pop()
+    elif complete_lines:
+        complete_lines.pop()
+
+    parsed_rssi: list[int] = []
+    selected_count = 0
+    for line in complete_lines:
+        ssid, requires_password, rssi, selected = line.rsplit(b",", 3)
+        assert ssid
+        assert len(ssid) <= 31
+        assert requires_password in {b"0", b"1"}
+        assert selected in {b"0", b"1"}
+        parsed_rssi.append(int(rssi.decode("ascii")))
+        selected_count += selected == b"1"
+    assert len(complete_lines) <= 20
+    assert parsed_rssi == sorted(parsed_rssi, reverse=True)
+    assert selected_count <= 1
+    hil_evidence({
+        "operation": "tcp-origin-wlan-scan",
+        "response_types": [hex(frame.frame_type) for frame in scan_frames],
+        "progress_bytes": len(progress.payload),
+        "formatted_bytes": len(observations.payload),
+        "complete_observations": len(complete_lines),
+        "truncated_at_512_bytes": len(observations.payload) == 512,
+        "terminal_payload": terminal.payload.decode("ascii"),
+    })
 
     # A physical station scan can briefly defer new TCP handshakes even after
     # its protocol response has been queued. Prove bounded recovery here so
