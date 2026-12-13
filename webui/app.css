@@ -150,5 +150,7 @@ dialog p { color:#9eb0b5; line-height:1.5; }
 dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:16px; margin:0; }
 dt { color:#829399; font-size:.75rem; text-transform:uppercase; }
 dd { margin:5px 0 0; font-weight:700; overflow-wrap:anywhere; }
+.webui-footer { display:flex; justify-content:flex-end; gap:5px; padding:2px 4px 0; color:#65757a; font-size:.68rem; letter-spacing:.04em; }
+.webui-footer strong { color:#829399; font-weight:700; }
 @media (max-width:760px) { .control-layout{grid-template-columns:1fr 1fr}.xy-pad{grid-column:1/-1}.emergency-stop{grid-column:1/-1;min-height:110px}.control-heading{flex-direction:column}.machine-state-card{width:100%} }
 @media (max-width:650px) { main{padding:32px 0}.section-heading{align-items:flex-start;gap:18px;flex-direction:column}.heading-actions{width:100%;flex-wrap:wrap}.heading-actions button,.heading-actions .advanced-toggle{flex:1}.setting-row td{padding:7px 6px}.settings-table thead th,.setting-group th,.setting-subgroup th{padding-left:9px;padding-right:9px}.setting-row .remove{padding:10px 8px}.xy-pad{grid-template-columns:68px minmax(100px,1fr) 68px}.position-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.machine-actions{grid-template-columns:1fr}.console-heading{align-items:flex-start}.console-entry{grid-template-columns:22px 40px 14px minmax(0,1fr);gap:5px;padding-left:7px;padding-right:7px}.mdi-input-row{grid-template-columns:1fr}.mdi-input-row button{width:100%} }

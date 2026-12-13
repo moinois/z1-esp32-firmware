@@ -11,6 +11,7 @@ const rawSave = document.querySelector('#save-raw');
 const settingsForm = document.querySelector('#settings-form');
 const rawSettings = document.querySelector('#raw-settings');
 const advancedMode = document.querySelector('#advanced-mode');
+const webUiVersionElement = document.querySelector('#webui-version');
 const machineModelElement = document.querySelector('#machine-model');
 const machineStateElement = document.querySelector('#machine-state');
 const machineConnection = document.querySelector('#machine-connection');
@@ -40,6 +41,7 @@ const api = Object.freeze({
   configuration: '/api/config',
   configurationRaw: '/api/config/raw',
   settingsSchema: '/settings-schema.json',
+  webUiVersion: '/version.json',
   wifiDiagnostics: '/api/wifi/diagnostics',
 });
 const tabs = [...document.querySelectorAll('.tabs [role="tab"]')];
@@ -61,6 +63,21 @@ let unlockSequenceActive = false;
 let currentBootId = null;
 
 const normalizeKey = key => key.trim().toUpperCase();
+
+/** Loads the independently versioned SPIFFS Web UI identity. */
+async function loadWebUiVersion() {
+  try {
+    const response = await fetch(api.webUiVersion, {cache: 'no-store'});
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const payload = await response.json();
+    if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(payload.version)) {
+      throw new Error('invalid SemVer');
+    }
+    webUiVersionElement.textContent = `v${payload.version}`;
+  } catch {
+    webUiVersionElement.textContent = 'version unavailable';
+  }
+}
 
 /** Keeps the compact header summary synchronized with device and machine data. */
 function renderDeviceStatus() {
@@ -1185,6 +1202,7 @@ document.querySelectorAll('.update-card').forEach(form => {
   updateUploadAvailability(form);
 });
 
+loadWebUiVersion();
 load();
 window.setInterval(loadMachineStatus, 1000);
 window.setInterval(loadMachineConsole, 750);

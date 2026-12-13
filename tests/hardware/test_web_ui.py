@@ -5,6 +5,7 @@ from __future__ import annotations
 import http.client
 import json
 import os
+from pathlib import Path
 import time
 
 import pytest
@@ -15,6 +16,13 @@ from tests.hardware.hil_file_transfer import (
     upload_file,
 )
 from tests.hardware.hil_protocol import GENERAL_COMMAND
+
+
+WEBUI_VERSION = json.loads(
+    (Path(__file__).resolve().parents[2] / "webui" / "version.json").read_text(
+        encoding="utf-8"
+    )
+)["version"]
 
 
 def _request(
@@ -50,6 +58,11 @@ def test_installed_configuration_ui_assets(tcp_host: str) -> None:
         ("/app.js", "application/javascript", b"Camera Settings"),
         # WEB-012 uses substring matching, so `.json` matches `.js` first.
         ("/settings-schema.json", "application/javascript", b'"value": "14"'),
+        (
+            "/version.json",
+            "application/javascript",
+            f'"version": "{WEBUI_VERSION}"'.encode(),
+        ),
     ):
         status, content_type, body = _request(tcp_host, "GET", path)
         assert status == 200

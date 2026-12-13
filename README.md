@@ -269,6 +269,21 @@ The generated application image is named by ESP-IDF in
 `<build-dir>/mainboard_firmware.bin`. Release mode additionally creates
 `<build-dir>/firmware.bin`.
 
+The Web UI has an independent SemVer identity in `webui/version.json`, shown in
+the footer of every UI tab. Start a new SPIFFS image by bumping exactly one
+component before the build: use `patch` for a rebuild/revision, `minor` for an
+additive UI change, or `major` for a breaking UI change. The helper applies the
+SemVer reset rules and prints the resulting display tag:
+
+```sh
+python3 tools/webui_version.py patch
+python3 tools/webui_version.py minor
+python3 tools/webui_version.py major
+```
+
+Use only the bump that describes the new image; do not apply an additional
+patch bump after a minor or major bump for the same SPIFFS build.
+
 For a manually built application image, create a specification-compliant
 mainboard-only aggregate update package with:
 

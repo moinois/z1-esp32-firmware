@@ -31,6 +31,9 @@ class WebUiSourceTests(unittest.TestCase):
         cls.html = (ROOT / "webui" / "index.html").read_text(encoding="utf-8")
         cls.css = (ROOT / "webui" / "app.css").read_text(encoding="utf-8")
         cls.javascript = (ROOT / "webui" / "app.js").read_text(encoding="utf-8")
+        cls.version = json.loads(
+            (ROOT / "webui" / "version.json").read_text(encoding="utf-8")
+        )
         cls.schema = json.loads(
             (ROOT / "webui" / "settings-schema.json").read_text(encoding="utf-8")
         )
@@ -383,6 +386,18 @@ class WebUiSourceTests(unittest.TestCase):
         self.assertIn("Date.now() - readySince >= 1500", self.javascript)
         self.assertIn("window.location.reload()", self.javascript)
         self.assertIn("automatic reconnection timed out", self.javascript)
+
+    def test_web_ui_version_is_loaded_and_shown_in_the_shared_footer(self) -> None:
+        self.assertEqual(set(self.version), {"version"})
+        self.assertRegex(
+            self.version["version"],
+            r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$",
+        )
+        self.assertTrue(self.document.with_attribute("id", "webui-version"))
+        self.assertIn('webUiVersion: \'/version.json\'', self.javascript)
+        self.assertIn("loadWebUiVersion();", self.javascript)
+        self.assertIn("`v${payload.version}`", self.javascript)
+        self.assertIn(".webui-footer", self.css)
 
 
 if __name__ == "__main__":
