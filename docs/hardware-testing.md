@@ -289,6 +289,7 @@ are process-only and are rejected if placed in the file.
 | `Z1_HIL_USB` | `1` declares that native USB belongs to the selected target; `0` excludes another attached Z1-class device |
 | `Z1_HIL_WIFI_SSID`, `Z1_HIL_WIFI_PASSWORD` | Recovery-safe credentials for explicitly mutating provisioning tests |
 | `Z1_HIL_OTA_IMAGE` | Valid raw application image used by destructive OTA cases |
+| `Z1_HIL_UPDATE_PACKAGE` | Valid app-only aggregate used by destructive TCP/SD recovery installation |
 | `Z1_HIL_SPIFFS_IMAGE` | Valid SPIFFS image used by destructive `/updateffs` cases |
 | `Z1_HIL_PREVIEW_FILE` | Existing AVI below `/sd/videos` for physical preview |
 | `Z1_HIL_STATIC_ASSET`, `Z1_HIL_STATIC_ASSET_TIMEOUT` | Optional private large web asset and bounded timeout |

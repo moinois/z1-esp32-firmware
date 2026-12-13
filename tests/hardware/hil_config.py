@@ -45,6 +45,7 @@ CONFIGURABLE_KEYS = frozenset(
         "Z1_HIL_STATIC_ASSET",
         "Z1_HIL_STATIC_ASSET_TIMEOUT",
         "Z1_HIL_TRANSPORT",
+        "Z1_HIL_UPDATE_PACKAGE",
         "Z1_HIL_USB",
         "Z1_HIL_USB_RESET",
         "Z1_HIL_WIFI_PASSWORD",

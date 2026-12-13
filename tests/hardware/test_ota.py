@@ -13,7 +13,62 @@ from tests.hardware.hil_ota import (
     multipart_upload,
     wait_for_protocol_service_restart,
 )
-from tests.hardware.hil_protocol import ProtocolClient
+from tests.hardware.hil_file_transfer import (
+    FileTransferError,
+    download_file,
+    upload_file,
+)
+from tests.hardware.hil_protocol import GENERAL_COMMAND, ProtocolClient
+
+
+def _require_absent_update_package(client: ProtocolClient) -> None:
+    """Refuses to overwrite an aggregate package not owned by this test."""
+
+    try:
+        download_file(client, "/sd/firmware.bin", verify_md5=False)
+    except FileTransferError as error:
+        assert str(error) == "Error: failed to open file [/sd/firmware.bin]!"
+        return
+    pytest.fail("refusing to overwrite existing /sd/firmware.bin")
+
+
+@pytest.mark.hardware
+@pytest.mark.destructive
+@pytest.mark.tcp
+@pytest.mark.sd
+@pytest.mark.requirement("UPD-001")
+@pytest.mark.requirement("UPD-002")
+@pytest.mark.requirement("UPD-032")
+@pytest.mark.requirement("UPD-033")
+@pytest.mark.requirement("UPD-034")
+def test_aggregate_application_package_can_be_installed(
+    tcp_host: str, protocol_client: ProtocolClient
+) -> None:
+    """Installs an app-only aggregate through TCP when direct HTTP is unavailable."""
+
+    package_name = os.getenv("Z1_HIL_UPDATE_PACKAGE")
+    if not package_name:
+        pytest.skip("set Z1_HIL_UPDATE_PACKAGE to an app-only aggregate package")
+    package_path = Path(package_name)
+    if not package_path.is_file():
+        pytest.skip(f"aggregate update fixture does not exist: {package_path}")
+
+    _require_absent_update_package(protocol_client)
+    upload_file(
+        protocol_client,
+        "/sd/firmware.bin",
+        package_path.read_bytes(),
+        block_size=8192,
+        timeout_seconds=8.0,
+    )
+    protocol_client.send(GENERAL_COMMAND, b"upgrade")
+    restored = wait_for_protocol_service_restart(
+        protocol_client, tcp_host, timeout_seconds=60.0
+    )
+    try:
+        _require_absent_update_package(restored)
+    finally:
+        restored.close()
 
 
 @pytest.mark.hardware
