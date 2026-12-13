@@ -15,6 +15,7 @@ _PHYSICAL_STATUSES = (
     "Skipped",
     "Not required",
 )
+_PHYSICAL_ANCHOR = r"phys-\d{3}[a-z]?"
 
 
 def _table_rows(path: Path, header: str) -> list[list[str]]:
@@ -68,14 +69,17 @@ def test_requirement_physical_status_is_concise_linked_and_has_evidence() -> Non
     )
 
     assert len(requirements) == len(evidence)
-    for index, (requirement, detail) in enumerate(zip(requirements, evidence), 1):
-        anchor = f"phys-{index:03d}"
+    seen_anchors: set[str] = set()
+    for requirement, detail in zip(requirements, evidence):
         status_match = re.fullmatch(
             rf"\[({'|'.join(_PHYSICAL_STATUSES)})\]"
-            rf"\(physical-verification-evidence\.md#{anchor}\)",
+            rf"\(physical-verification-evidence\.md#({_PHYSICAL_ANCHOR})\)",
             requirement[3],
         )
         assert status_match
+        anchor = status_match.group(2)
+        assert anchor not in seen_anchors
+        seen_anchors.add(anchor)
         assert detail[0] == f'<a id="{anchor}"></a>{requirement[0]}'
         assert detail[1] == status_match.group(1)
         assert detail[2]
@@ -110,7 +114,7 @@ def test_physical_backlog_classifies_every_unresolved_row_once() -> None:
         "Detailed target integration and physical evidence |",
     )
     unresolved_anchors = {
-        re.match(r'<a id="(phys-\d{3})"></a>', row[0]).group(1)
+        re.match(rf'<a id="({_PHYSICAL_ANCHOR})"></a>', row[0]).group(1)
         for row in evidence
         if row[1] in {"Partial", "Pending fixture"}
     }
@@ -118,7 +122,7 @@ def test_physical_backlog_classifies_every_unresolved_row_once() -> None:
         encoding="utf-8"
     )
     backlog_anchors = re.findall(
-        r"\(physical-verification-evidence\.md#(phys-\d{3})\)", backlog
+        rf"\(physical-verification-evidence\.md#({_PHYSICAL_ANCHOR})\)", backlog
     )
 
     assert len(backlog_anchors) == len(set(backlog_anchors))
@@ -134,7 +138,7 @@ def test_physical_skip_ledger_classifies_every_skipped_row_once() -> None:
         "Detailed target integration and physical evidence |",
     )
     skipped_anchors = {
-        re.match(r'<a id="(phys-\d{3})"></a>', row[0]).group(1)
+        re.match(rf'<a id="({_PHYSICAL_ANCHOR})"></a>', row[0]).group(1)
         for row in evidence
         if row[1] == "Skipped"
     }
@@ -142,11 +146,20 @@ def test_physical_skip_ledger_classifies_every_skipped_row_once() -> None:
         encoding="utf-8"
     )
     ledger_anchors = re.findall(
-        r"\(physical-verification-evidence\.md#(phys-\d{3})\)", ledger
+        rf"\(physical-verification-evidence\.md#({_PHYSICAL_ANCHOR})\)", ledger
     )
 
     assert len(ledger_anchors) == len(set(ledger_anchors))
     assert set(ledger_anchors) == skipped_anchors
+    entries = re.findall(
+        rf"^- \[[^\]]+\]"
+        rf"\(physical-verification-evidence\.md#({_PHYSICAL_ANCHOR})\)"
+        rf" — (.+)$",
+        ledger,
+        flags=re.MULTILINE,
+    )
+    assert {anchor for anchor, _ in entries} == skipped_anchors
+    assert all(len(reason.strip()) >= 40 for _, reason in entries)
 
 
 def test_hardware_tests_are_normative_or_explicitly_investigative() -> None:

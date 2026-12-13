@@ -1371,18 +1371,26 @@ marked `investigative` and excluded from conformance claims. Three existing HIL
 cases received missing markers after their assertions were checked against the
 diagnostic-port, controller-snapshot, and live-frame requirements.
 
-Twenty-nine normative rows whose remaining experiment requires an external bus
-peer, electrical instrumentation, deterministic resource/fault injection, a
-programmable controller peer, or disposable recovery state are recorded as
-`Skipped`. This is not a pass and does not claim hardware conformance; the
-automated firmware behavior and target composition remain documented, while
-the additional hardware experiment is outside the firmware acceptance scope.
-Eleven `Pending fixture` rows and five already-`Partial` streamed-play rows
-remain actionable with the current Z1 under their existing safety gates.
+The follow-up audit split 19 broad matrix rows at their normative requirement
+boundaries so that a portable parser, a physical normal path, and an injected
+failure no longer share one inherited status. Stable suffixed evidence anchors
+preserve the existing row links while allowing those splits. Examples include
+Wi-Fi scan execution versus deterministic result formatting, SoftAP startup
+versus persistence-worker failures, BLUFI security versus its diagnostic
+capture, update recovery versus error arbitration, and wall-clock query versus
+physical setting side effects.
 
-All nine `Not required` rows were reviewed separately. Six placeholder reasons
-were replaced with concrete explanations of why the requirement is a portable
-or static contract without a physical boundary. A documentation validator now
-requires automated verification to be `Yes` and rejects empty, placeholder, or
-trivially short reasons. No target was powered or exercised for this
-classification-only audit.
+The resulting matrix contains 86 `Skipped` rows. Each has an individual reason
+in the skip ledger, and the status remains explicitly non-passing: it does not
+claim electrical or machine-level conformance. The remaining active backlog is
+20 `Partial` rows with a concrete firmware-relevant residual and 11 `Pending
+fixture` rows without qualifying physical evidence. They are grouped into
+ordinary current-Z1 interaction, normal external radio/network observation,
+and one specification/evidence discrepancy.
+
+All 11 `Not required` rows have concrete explanations of why the requirement is
+a portable or static contract without an additional physical boundary. A
+documentation validator requires automated verification to be `Yes`, rejects
+empty, placeholder, or trivially short reasons, and verifies exact one-to-one
+coverage of every unresolved and skipped anchor. No target was powered or
+exercised for this classification-only audit.

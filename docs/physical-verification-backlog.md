@@ -6,144 +6,39 @@ The detailed evidence remains in
 [physical-verification-evidence.md](physical-verification-evidence.md); each
 entry below links directly to its evidence row.
 
-The audit is conservative: mock evidence never becomes physical conformance,
-and machine-affecting controller/play cases are not grouped with ordinary
-recoverable mutations. A `Partial` row already has physical evidence and its
-ledger entry names the narrower residual boundary. Normative boundaries that
-require out-of-scope hardware or fault injection are excluded here and listed
-in [physical-verification-skips.md](physical-verification-skips.md). Re-run this
-audit whenever a row changes status.
+The audit is requirement-derived. Deterministic portable behavior is not kept
+open merely because it can be repeated on hardware. Boundaries requiring fault
+injection, electrical instruments, a packet sniffer, disposable state, or
+endurance characterization are classified separately in
+[physical-verification-skips.md](physical-verification-skips.md).
 
 ## Summary
 
 | Actionability | Rows |
 |---|---:|
-| Existing physical evidence with a narrower residual boundary | 103 |
-| Ready on the current Z1 with controlled interaction | 16 |
+| Existing physical evidence with a firmware-relevant residual | 20 |
+| No qualifying physical evidence yet | 11 |
 
-## Existing physical evidence with narrower residual boundaries
+## Current Z1 and ordinary host interaction
 
-These rows are not untested. Each has reviewed physical evidence, but remains
-`Partial` because its linked ledger entry identifies a narrower boundary such
-as deterministic fault injection, endurance, electrical measurement,
-immutable state, or controlled machine operation.
+These residuals can be exercised with the available machine and ordinary host
+interfaces. Mutating tests must retain their existing safety and restoration
+gates.
 
-- [FRM-001--FRM-016 common framing and recovery](physical-verification-evidence.md#phys-001)
-- [USB-007 transmit queue](physical-verification-evidence.md#phys-002)
-- [USB-006 receive staging](physical-verification-evidence.md#phys-003)
-- [USB-004--USB-005, USB-009--USB-010 protocol activity state](physical-verification-evidence.md#phys-004)
-- [USB local serial-number control](physical-verification-evidence.md#phys-015)
-- [USB local runtime control](physical-verification-evidence.md#phys-016)
-- [USB local filesystem mutations](physical-verification-evidence.md#phys-017)
-- [CFG-015--CFG-016 configuration hashes and response limits](physical-verification-evidence.md#phys-020)
-- [USB local WLAN scan](physical-verification-evidence.md#phys-021)
-- [USB local WLAN connection control](physical-verification-evidence.md#phys-022)
-- [ROUTE-013, ROUTE-017 USB host routing](physical-verification-evidence.md#phys-023)
-- [HFT-005--HFT-007 start admission and owner mailbox](physical-verification-evidence.md#phys-030)
-- [HFTU-001--HFTU-011 host upload](physical-verification-evidence.md#phys-033)
-- [HFT-020--HFT-022, HFT-024--HFT-025 upload timing and retries](physical-verification-evidence.md#phys-034)
-- [DIAG-028 filesystem command diagnostics](physical-verification-evidence.md#phys-036)
-- [FILE-027--FILE-029 MD5 command](physical-verification-evidence.md#phys-041)
-- [SD-001--SD-008 SD-card lifecycle and capacity](physical-verification-evidence.md#phys-042)
-- [SD-009--SD-010 FAT filename, sector, and lock policy](physical-verification-evidence.md#phys-043)
-- [CFG-020--CFG-023 live configuration view](physical-verification-evidence.md#phys-047)
 - [CFG-030--CFG-034 configuration updates](physical-verification-evidence.md#phys-050)
-- [LOG-007--LOG-013 diagnostic log writer](physical-verification-evidence.md#phys-052)
-- [NET-004--NET-005 AP channel selection](physical-verification-evidence.md#phys-055)
-- [APCFG-001--APCFG-004 saved SoftAP startup](physical-verification-evidence.md#phys-057)
-- [APCFG-005--APCFG-006, APCMD-001--APCMD-007, DIAG-019 SoftAP commands](physical-verification-evidence.md#phys-058)
-- [NET-006--NET-007 socket capacity and hostname](physical-verification-evidence.md#phys-060)
-- [NET-010--NET-017 saved credentials and automatic retry](physical-verification-evidence.md#phys-061)
-- [NET-020--NET-026 manual station lifecycle](physical-verification-evidence.md#phys-063)
-- [NET-030--NET-033 Wi-Fi scan policy](physical-verification-evidence.md#phys-064)
-- [NET-040--NET-043 host WLAN parsing and scan command](physical-verification-evidence.md#phys-065)
-- [DISC-001--DISC-008 UDP discovery](physical-verification-evidence.md#phys-067)
-- [BWF-001--BWF-002 legacy advertising payload](physical-verification-evidence.md#phys-069)
-- [BLE-010--BLE-016 provisioning commands](physical-verification-evidence.md#phys-070)
-- [BLESEC-001--BLESEC-006, DIAG-044 BLUFI security](physical-verification-evidence.md#phys-071)
-- [BWF-030--BWF-032 outgoing fragmentation and incoming reassembly](physical-verification-evidence.md#phys-073)
-- [BWF-040--BWF-044 product subtypes and report payloads](physical-verification-evidence.md#phys-074)
-- [BWF-003, BWF-005--BWF-007, BWF-045 deterministic GATT policy](physical-verification-evidence.md#phys-075)
-- [OWN-001--OWN-008 ownership policy](physical-verification-evidence.md#phys-079)
-- [LPC-001--LPC-002 periodic controller queries](physical-verification-evidence.md#phys-080)
-- [STAT-001--STAT-010 motion-board snapshots and replies](physical-verification-evidence.md#phys-082)
-- [UART-003--UART-008 controller link policy](physical-verification-evidence.md#phys-083)
-- [HW-020 motion-board UART configuration](physical-verification-evidence.md#phys-085)
-- [LPC-010--LPC-014 common controller-transfer wire layer](physical-verification-evidence.md#phys-090)
-- [LPC-015--LPC-019 common transfer state behavior](physical-verification-evidence.md#phys-091)
-- [LPCFW-001--LPCFW-006 controller firmware transfer](physical-verification-evidence.md#phys-092)
-- [LPCCFG-001--LPCCFG-006 controller configuration transfer](physical-verification-evidence.md#phys-093)
-- [UPD-004--UPD-005, UPD-020--UPD-022 aggregate loading and validation effects](physical-verification-evidence.md#phys-103)
-- [UPD-060--UPD-063 update-file deletion](physical-verification-evidence.md#phys-104)
-- [UPD-023, UPD-040--UPD-043 update recovery and persistence](physical-verification-evidence.md#phys-105)
-- [UPD-050--UPD-052, UPD-054 visible update status](physical-verification-evidence.md#phys-106)
-- [UPD-053--UPD-055 controller update handoff](physical-verification-evidence.md#phys-108)
-- [RUN-010--RUN-016 serial number](physical-verification-evidence.md#phys-111)
-- [RUN-020--RUN-023 wall clock](physical-verification-evidence.md#phys-112)
-- [RUN-030--RUN-035 first boot and runtime counters](physical-verification-evidence.md#phys-113)
-- [RUN-040--RUN-043 runtime commands](physical-verification-evidence.md#phys-114)
-- [RUN-050--RUN-052 aggregated runtime status](physical-verification-evidence.md#phys-115)
-- [CAM-001--CAM-002, CAM-005, CAM-008, DIAG-022 camera settings](physical-verification-evidence.md#phys-122)
-- [CAM-003, CAM-009, HW-040--HW-043 camera hardware](physical-verification-evidence.md#phys-123)
-- [WEB-010--WEB-013 static-file and firmware identity policy](physical-verification-evidence.md#phys-125)
-- [WEB-006--WEB-009 HTTP parser and response policy](physical-verification-evidence.md#phys-126)
-- [WEB-006 JSON input policy](physical-verification-evidence.md#phys-127)
-- [WEBUP-001 multipart Content-Type policy](physical-verification-evidence.md#phys-129)
-- [DIAG-034 controller-transfer lifecycle diagnostics](physical-verification-evidence.md#phys-134)
-- [WEB-011 static-file serving](physical-verification-evidence.md#phys-144)
+- [NET-042--NET-043 host WLAN scan replies](physical-verification-evidence.md#phys-065a)
+- [OWN-005--OWN-007 streamed-play ownership](physical-verification-evidence.md#phys-079a)
+- [UPD-051, UPD-054 controller-update progress and completion display](physical-verification-evidence.md#phys-106a)
+- [RUN-021--RUN-023 wall-clock setting and side effects](physical-verification-evidence.md#phys-112a)
+- [RUN-033 streamed-play machine-time counter](physical-verification-evidence.md#phys-113a)
+- [RUN-050 aggregated runtime activity status](physical-verification-evidence.md#phys-115)
 - [PROJ-WEBUI-001 configuration web interface](physical-verification-evidence.md#phys-148)
-- [LIVE-001--LIVE-012 live WebSocket control, arbitration, streaming, and lazy capability](physical-verification-evidence.md#phys-151)
-- [PREV-010 preview path policy](physical-verification-evidence.md#phys-153)
-- [AVI-001--AVI-005 preview acceptance](physical-verification-evidence.md#phys-154)
-- [PREV-001--PREV-007 preview JSON request policy](physical-verification-evidence.md#phys-155)
-- [PREV-010--PREV-012, PREV-015 preview open admission](physical-verification-evidence.md#phys-157)
-- [PREV-028--PREV-029 preview frame scheduling](physical-verification-evidence.md#phys-160)
-- [PREV-001, PREV-006 preview WebSocket input boundary](physical-verification-evidence.md#phys-161)
-- [WEB-003, WEB-008 WebSocket route registration](physical-verification-evidence.md#phys-162)
-- [REC-001--REC-002 recording command policy](physical-verification-evidence.md#phys-166)
-- [BOOT-010--BOOT-013 startup availability and retention](physical-verification-evidence.md#phys-170)
-- [HW-030--HW-032, BOOT-013--BOOT-014 SD card adapter](physical-verification-evidence.md#phys-171)
-- [BOOT-013, DIAG logging SD adapter](physical-verification-evidence.md#phys-172)
-- [DIAG capture global hook](physical-verification-evidence.md#phys-173)
-- [DIAG capture-to-log composition](physical-verification-evidence.md#phys-174)
-- [DIAG-026 SD access failure cause](physical-verification-evidence.md#phys-175)
-- [BOOT-001--BOOT-003 persistent-store initialization and recovery](physical-verification-evidence.md#phys-176)
-- [RUN-030--RUN-035 runtime persistence backend](physical-verification-evidence.md#phys-177)
-- [RUN-030--RUN-035 runtime startup composition](physical-verification-evidence.md#phys-178)
-- [RUN-020--RUN-023 wall-clock target adapter](physical-verification-evidence.md#phys-180)
-- [RUN-020--RUN-023 wall-clock command composition](physical-verification-evidence.md#phys-181)
-- [RUN-010 serial-number target composition](physical-verification-evidence.md#phys-185)
-- [TCP-012--TCP-013 connection capacity and selective acknowledgement](physical-verification-evidence.md#phys-190)
-- [TCP-006--TCP-008 transmit policy](physical-verification-evidence.md#phys-191)
-- [ROUTE-001--ROUTE-018 TCP dispatch composition](physical-verification-evidence.md#phys-194)
-- [TCP controller forwarding](physical-verification-evidence.md#phys-195)
-- [TCP dispatcher target wiring](physical-verification-evidence.md#phys-196)
-- [ROUTE local-command classification](physical-verification-evidence.md#phys-198)
-- [TCP origin-aware dispatch](physical-verification-evidence.md#phys-199)
-- [RUN-010 TCP-local serial number](physical-verification-evidence.md#phys-201)
-- [RUN-030 TCP-local runtime commands](physical-verification-evidence.md#phys-202)
+- [REC-002 recording eligibility policy](physical-verification-evidence.md#phys-166a)
+- [RUN-021--RUN-023 wall-clock set target adapter](physical-verification-evidence.md#phys-180a)
 - [NET-030--NET-033 TCP-local WLAN scan](physical-verification-evidence.md#phys-204)
-- [NET-020--NET-026 station adapter](physical-verification-evidence.md#phys-205)
-- [DISC-001--DISC-008 UDP discovery target adapter](physical-verification-evidence.md#phys-209)
-- [DISC station disconnect wiring](physical-verification-evidence.md#phys-211)
-- [DISC station event wiring](physical-verification-evidence.md#phys-212)
 - [REC-001--REC-002 recording request state](physical-verification-evidence.md#phys-213)
 - [REC-002 recording condition policy](physical-verification-evidence.md#phys-214)
-- [HW-002 partition table](physical-verification-evidence.md#phys-217)
-- [HW-004--HW-005 CPU, flash, PSRAM, security](physical-verification-evidence.md#phys-218)
-
-## Ready on the current Z1 with controlled interaction
-
-These are the only unresolved rows whose remaining boundary can still be
-meaningfully exercised with the available machine. Run mutation or playback
-cases only with the existing safety gates and explicit restoration checks.
-
-- [PLAY-001--PLAY-007 streamed-play preparation and status](physical-verification-evidence.md#phys-095)
-- [PLAY-010--PLAY-011, PLAY-018 play controller lifecycle](physical-verification-evidence.md#phys-096)
-- [PLAY-007, PLAY-014 streamed-play logical lines](physical-verification-evidence.md#phys-097)
-- [PLAY-012--PLAY-017 streamed-play data exchange](physical-verification-evidence.md#phys-098)
 - [PLAY-019--PLAY-020 streamed-play goto exchange](physical-verification-evidence.md#phys-099)
-- [PLAY-021 streamed-play family inbox](physical-verification-evidence.md#phys-100)
 - [DIAG-030 aggregate header diagnostics](physical-verification-evidence.md#phys-131)
 - [DIAG-031 persisted update recovery diagnostics](physical-verification-evidence.md#phys-132)
 - [DIAG-042 missing aggregate diagnostics](physical-verification-evidence.md#phys-141)
@@ -154,3 +49,19 @@ cases only with the existing safety gates and explicit restoration checks.
 - [REC-021--REC-024 filesystem adapter](physical-verification-evidence.md#phys-169)
 - [RUN-031 wall-clock first-boot bridge](physical-verification-evidence.md#phys-179)
 - [RUN-033--RUN-035 play-state bridge](physical-verification-evidence.md#phys-215)
+
+## Ordinary external radio or network observation
+
+These are firmware-relevant target behaviors, not fault injection. They need a
+normal Wi-Fi, DHCP, access-point, or BLE observer in addition to the Z1.
+
+- [NET-004 startup AP channel selection](physical-verification-evidence.md#phys-055)
+- [APCFG-003--APCFG-004 saved SoftAP startup application](physical-verification-evidence.md#phys-057a)
+- [APCMD-001--APCMD-007 SoftAP commands](physical-verification-evidence.md#phys-058a)
+- [NET-007 default hostname](physical-verification-evidence.md#phys-060a)
+- [DIAG-044 BLUFI security diagnostics](physical-verification-evidence.md#phys-071a)
+- [BWF-040--BWF-042 product control and input subtypes](physical-verification-evidence.md#phys-074)
+
+## Specification or evidence discrepancy
+
+- [HW-001 target, flash, and PSRAM](physical-verification-evidence.md#phys-218) remains open because the authoritative local requirement states 8 MiB flash while the retained boot evidence says 16 MiB. This must be reconciled before the physical status can be closed; the prior invalid `HW-004` link has been removed.
