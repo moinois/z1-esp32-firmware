@@ -27,6 +27,9 @@ public:
     /// Replaces a nonempty version prefix while retaining the older suffix.
     void update_version(core::BytesView payload);
 
+    /// Retains a numeric machine identifier from one controller console line.
+    void observe_console_message(core::BytesView payload);
+
     /// Consumes pending status state and creates the extended status response.
     std::optional<core::Frame> status_reply(const core::StatusExtension& extension);
 
@@ -39,6 +42,9 @@ public:
     /** Returns the newest controller-origin status without consuming pending
      *  host notifications, or no value before the first real status frame. */
     std::optional<core::ByteVector> latest_observed_status() const;
+
+    /// Returns the newest valid controller model identifier, if observed.
+    std::optional<std::uint32_t> latest_model_identifier() const;
 
     /// Exposes retained sizes for capacity tests and diagnostic reporting.
     std::size_t latest_status_size() const;
@@ -57,6 +63,8 @@ private:
     mutable std::mutex status_mutex_;
     core::ByteVector diagnostic_;
     core::ByteVector version_;
+    std::optional<std::uint32_t> model_identifier_;
+    mutable std::mutex model_mutex_;
 };
 
 }  // namespace firmware::application

@@ -22,4 +22,10 @@ core::Frame make_machine_unlock_frame();
 /** Builds the controller command that raises Z to its configured clearance. */
 core::Frame make_machine_safe_z_frame();
 
+/** Builds the controller's read-only machine-model query. */
+core::Frame make_machine_model_query_frame();
+
+/** Maps source-grounded Z1-family model identifiers to user-facing names. */
+std::string_view machine_model_name(std::uint32_t identifier);
+
 }  // namespace firmware::application

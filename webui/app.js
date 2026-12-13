@@ -11,6 +11,7 @@ const rawSave = document.querySelector('#save-raw');
 const settingsForm = document.querySelector('#settings-form');
 const rawSettings = document.querySelector('#raw-settings');
 const advancedMode = document.querySelector('#advanced-mode');
+const machineModelElement = document.querySelector('#machine-model');
 const machineStateElement = document.querySelector('#machine-state');
 const machineConnection = document.querySelector('#machine-connection');
 const controlStatus = document.querySelector('#control-status');
@@ -540,6 +541,10 @@ function applyMachineStatus(machine) {
   const state = connected && typeof machine.state === 'string' ? machine.state : 'Unavailable';
   const stateToken = state.trim().toLowerCase().split(/[^a-z0-9]+/, 1)[0] || 'unknown';
   currentMachineState = state;
+  if (typeof machine?.model_name === 'string' && machine.model_name) {
+    machineModelElement.textContent = machine.model_name.toUpperCase();
+    document.title = `${machine.model_name} configuration`;
+  }
   machineStateElement.textContent = state;
   machineStateElement.dataset.state = stateToken;
   machineConnection.textContent = connected ? 'Controller connected' : 'Waiting for controller status';
@@ -558,6 +563,16 @@ function applyMachineStatus(machine) {
     ? machine.coordinate_system
     : '—';
   renderDeviceStatus();
+}
+
+/** Requests the source-grounded LPC model once without affecting motion state. */
+async function requestMachineIdentity() {
+  const response = await fetch(api.machine, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({action: 'identify'}),
+  });
+  if (!response.ok) throw new Error(await response.text());
 }
 
 /** Polls the non-consuming controller snapshot without overlapping requests. */
@@ -744,6 +759,7 @@ async function load() {
       rawSummary.textContent = `Could not load config.txt: ${error.message}`;
     }),
     loadDeviceDetails(),
+    requestMachineIdentity().catch(() => {}),
     loadMachineStatus(),
   ]);
 }

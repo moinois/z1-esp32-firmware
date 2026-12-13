@@ -210,3 +210,25 @@ TEST_CASE(stat_009_version_omits_prefix_when_it_is_64_bytes_or_longer) {
 
     REQUIRE_EQ(text(snapshots.version_reply().payload), std::string("version = .0.1.13\n"));
 }
+
+TEST_CASE(project_model_snapshot_extracts_the_source_grounded_numeric_identifier) {
+    ControllerSnapshots snapshots;
+
+    REQUIRE(!snapshots.latest_model_identifier().has_value());
+    snapshots.observe_console_message(bytes("model = Z1, 4, 1, 0\n"));
+
+    REQUIRE(snapshots.latest_model_identifier().has_value());
+    REQUIRE_EQ(*snapshots.latest_model_identifier(), 4U);
+}
+
+TEST_CASE(project_model_snapshot_ignores_unrelated_or_malformed_console_output) {
+    ControllerSnapshots snapshots;
+    snapshots.observe_console_message(bytes("model = Z1, 3, 1, 0\n"));
+
+    snapshots.observe_console_message(bytes("ok\n"));
+    snapshots.observe_console_message(bytes("model = Z1, Pro, 1, 0\n"));
+    snapshots.observe_console_message(bytes("model = Z1, 4suffix, 1, 0\n"));
+
+    REQUIRE(snapshots.latest_model_identifier().has_value());
+    REQUIRE_EQ(*snapshots.latest_model_identifier(), 3U);
+}

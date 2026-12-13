@@ -6,6 +6,7 @@
 #include "core/protocol/protocol_constants.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cstdio>
 #include <string>
 #include <string_view>
@@ -18,6 +19,7 @@ constexpr std::size_t retained_text_size =
 constexpr std::size_t maximum_status_size = 519U;
 constexpr std::size_t maximum_pending_statuses = 3U;
 constexpr std::size_t maximum_controller_version_prefix = 63U;
+constexpr std::string_view model_prefix = "model = ";
 
 constexpr std::string_view initial_status =
     "<Idle|MPos:-1.0000,-1.0000,-1.0000,0.0000,0.0000|WPos:144.4120,158.7000,77.9550,8.0010,0.0000|"
@@ -78,6 +80,35 @@ void ControllerSnapshots::update_diagnostic(core::BytesView payload) {
 
 void ControllerSnapshots::update_version(core::BytesView payload) {
     replace_text_prefix(version_, payload);
+}
+
+void ControllerSnapshots::observe_console_message(core::BytesView payload) {
+    const std::string_view message(
+        reinterpret_cast<const char*>(payload.data()), payload.size());
+    if (message.size() <= model_prefix.size() ||
+        message.substr(0U, model_prefix.size()) != model_prefix) {
+        return;
+    }
+    const std::size_t name_end = message.find(',', model_prefix.size());
+    if (name_end == std::string_view::npos) return;
+    std::size_t identifier_start = name_end + 1U;
+    while (identifier_start < message.size() &&
+           message[identifier_start] == ' ') {
+        ++identifier_start;
+    }
+    const std::size_t identifier_end = message.find(',', identifier_start);
+    if (identifier_end == std::string_view::npos ||
+        identifier_end == identifier_start) {
+        return;
+    }
+    std::uint32_t identifier = 0U;
+    const char* first = message.data() + identifier_start;
+    const char* last = message.data() + identifier_end;
+    const auto parsed = std::from_chars(first, last, identifier);
+    if (parsed.ec != std::errc{} || parsed.ptr != last) return;
+
+    const std::lock_guard<std::mutex> lock(model_mutex_);
+    model_identifier_ = identifier;
 }
 
 std::optional<core::Frame> ControllerSnapshots::status_reply(const core::StatusExtension& extension) {
@@ -155,6 +186,11 @@ std::optional<core::ByteVector> ControllerSnapshots::latest_observed_status() co
     const std::lock_guard<std::mutex> lock(status_mutex_);
     if (!status_observed_) return std::nullopt;
     return latest_status_;
+}
+
+std::optional<std::uint32_t> ControllerSnapshots::latest_model_identifier() const {
+    const std::lock_guard<std::mutex> lock(model_mutex_);
+    return model_identifier_;
 }
 
 std::size_t ControllerSnapshots::latest_status_size() const {

@@ -55,4 +55,14 @@ core::Frame make_machine_safe_z_frame() {
     return general_command("M496.6");
 }
 
+core::Frame make_machine_model_query_frame() {
+    return general_command("model");
+}
+
+std::string_view machine_model_name(std::uint32_t identifier) {
+    if (identifier == 3U) return "Makera Z1";
+    if (identifier == 4U) return "Makera Z1 Pro";
+    return {};
+}
+
 }  // namespace firmware::application

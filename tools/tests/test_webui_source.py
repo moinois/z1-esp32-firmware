@@ -90,6 +90,13 @@ class WebUiSourceTests(unittest.TestCase):
         self.assertIn("{action: 'jog', axis, direction, step}", self.javascript)
         self.assertIn("details.push(currentMachineState)", self.javascript)
 
+    def test_machine_identity_updates_from_the_controller_model(self) -> None:
+        self.assertTrue(self.document.with_attribute("id", "machine-model"))
+        self.assertIn("machine.model_name", self.javascript)
+        self.assertIn("document.title = `${machine.model_name} configuration`", self.javascript)
+        self.assertIn("{action: 'identify'}", self.javascript)
+        self.assertIn("requestMachineIdentity()", self.javascript)
+
     def test_alarm_unlock_requires_a_choice_and_idle_before_safe_z(self) -> None:
         unlock = self.document.with_attribute("id", "unlock-machine")[0]
         self.assertIn("unlock-machine", unlock["class"])

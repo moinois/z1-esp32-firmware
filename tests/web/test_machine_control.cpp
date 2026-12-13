@@ -53,3 +53,18 @@ TEST_CASE(web_control_safe_z_uses_the_controller_clearance_move) {
     REQUIRE_EQ(frame.type, 0xA2U);
     REQUIRE_EQ(text(frame.payload), std::string("M496.6"));
 }
+
+TEST_CASE(web_control_machine_identity_uses_the_read_only_model_command) {
+    const auto frame = firmware::application::make_machine_model_query_frame();
+
+    REQUIRE_EQ(frame.type, 0xA2U);
+    REQUIRE_EQ(text(frame.payload), std::string("model"));
+}
+
+TEST_CASE(web_control_maps_source_model_identifiers_to_product_names) {
+    REQUIRE_EQ(firmware::application::machine_model_name(3U),
+               std::string_view("Makera Z1"));
+    REQUIRE_EQ(firmware::application::machine_model_name(4U),
+               std::string_view("Makera Z1 Pro"));
+    REQUIRE(firmware::application::machine_model_name(99U).empty());
+}

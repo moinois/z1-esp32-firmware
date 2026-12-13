@@ -83,6 +83,42 @@ def test_large_static_asset_completes_without_transport_stall(tcp_host: str) -> 
 
 
 @pytest.mark.hardware
+@pytest.mark.readonly
+@pytest.mark.http
+@pytest.mark.controller
+@pytest.mark.requirement("PROJ-WEBUI-001")
+def test_machine_identity_uses_the_controller_model(tcp_host: str) -> None:
+    """Requests the LPC model and requires the matching Z1-family API name."""
+
+    request = json.dumps({"action": "identify"}).encode()
+    status, content_type, body = _request(
+        tcp_host, "POST", "/api/machine", request, "application/json"
+    )
+    assert (status, content_type, body) == (
+        200,
+        "application/json",
+        b'{"status":"accepted"}',
+    )
+
+    deadline = time.monotonic() + 5.0
+    observed = None
+    while time.monotonic() < deadline:
+        status, content_type, body = _request(tcp_host, "GET", "/api/machine")
+        assert status == 200
+        assert content_type == "application/json"
+        observed = json.loads(body)
+        if observed.get("model_id") in {3, 4}:
+            break
+        time.sleep(0.1)
+
+    assert observed is not None
+    assert observed["model_name"] == {
+        3: "Makera Z1",
+        4: "Makera Z1 Pro",
+    }[observed["model_id"]]
+
+
+@pytest.mark.hardware
 @pytest.mark.mutating
 @pytest.mark.http
 @pytest.mark.sd

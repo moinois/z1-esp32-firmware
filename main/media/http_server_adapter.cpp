@@ -831,9 +831,26 @@ bool add_position(cJSON* root, const char* name,
     return true;
 }
 
+bool add_machine_model(cJSON* root,
+                       const std::optional<std::uint32_t>& identifier) {
+    if (!identifier.has_value()) {
+        return cJSON_AddNullToObject(root, "model_id") != nullptr &&
+               cJSON_AddNullToObject(root, "model_name") != nullptr;
+    }
+    const std::string_view name =
+        firmware::application::machine_model_name(*identifier);
+    return cJSON_AddNumberToObject(root, "model_id", *identifier) != nullptr &&
+           (name.empty()
+                ? cJSON_AddNullToObject(root, "model_name") != nullptr
+                : cJSON_AddStringToObject(root, "model_name",
+                                          std::string(name).c_str()) != nullptr);
+}
+
 // Sends controller availability and the newest retained machine state.
 esp_err_t machine_get_handler(httpd_req_t* request) {
     const auto observed = observed_machine_status();
+    const auto model_identifier =
+        shared_controller_snapshots().latest_model_identifier();
     const bool connected = observed.connected;
     const auto& status = observed.status;
     cJSON* root = cJSON_CreateObject();
@@ -844,6 +861,7 @@ esp_err_t machine_get_handler(httpd_req_t* request) {
                               connected && status.state == "Idle") == nullptr ||
         cJSON_AddBoolToObject(root, "unlock_available",
                               connected && status.state == "Alarm") == nullptr ||
+        !add_machine_model(root, model_identifier) ||
         !add_position(root, "machine_position", status.machine_position) ||
         !add_position(root, "work_position", status.work_position) ||
         (status.coordinate_system.has_value()
@@ -923,7 +941,16 @@ esp_err_t machine_post_handler(httpd_req_t* request) {
 
     std::optional<firmware::core::Frame> frame;
     const std::string_view action_name(action->valuestring);
-    if (action_name == "emergency-stop") {
+    if (action_name == "identify") {
+        if (machine_control_transfer_active()) {
+            cJSON_Delete(root);
+            httpd_resp_set_status(request, "409 Conflict");
+            return httpd_resp_sendstr(
+                request,
+                "Machine identification is unavailable during controller transfer");
+        }
+        frame = firmware::application::make_machine_model_query_frame();
+    } else if (action_name == "emergency-stop") {
         frame = firmware::application::make_machine_emergency_stop_frame();
     } else if (action_name == "unlock") {
         const auto [connected, state] = observed_machine_state();

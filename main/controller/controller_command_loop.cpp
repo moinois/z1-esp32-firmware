@@ -291,6 +291,8 @@ void controller_command_task(void*) {
                 shared_controller_snapshots().update_diagnostic(frame.payload);
             } else if (frame.type == firmware::core::protocol::controller_version) {
                 shared_controller_snapshots().update_version(frame.payload);
+            } else if (frame.type == firmware::core::protocol::console_message) {
+                shared_controller_snapshots().observe_console_message(frame.payload);
             }
             const std::uint8_t family =
                 frame.type & firmware::core::protocol::family_mask;
