@@ -17,8 +17,7 @@ public:
     ~ConfigurationSetPort() override = default;
 
     /// Reads the complete active configuration or reports source failure.
-    virtual bool set_value(std::string_view tag, std::string_view key,
-                           std::string_view value) = 0;
+    virtual bool set_value(std::string_view key, std::string_view value) = 0;
 
     /// Sends one response to the destination selected by the command adapter.
     virtual void send(core::Frame frame) = 0;

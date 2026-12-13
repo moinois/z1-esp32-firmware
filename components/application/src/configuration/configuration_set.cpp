@@ -1,7 +1,6 @@
 /** @file @brief Implements config-set source selection, atomic replacement steps, and replies. */
 #include "application/configuration/configuration_set.hpp"
 #include "application/configuration/configuration_sources.hpp"
-#include "application/configuration/configuration_tags.hpp"
 
 #include "core/configuration/configuration_syntax.hpp"
 #include "core/protocol/protocol_constants.hpp"
@@ -13,7 +12,7 @@
 namespace firmware::application {
 namespace {
 
-constexpr std::size_t maximum_set_tokens = 4U;
+constexpr std::size_t maximum_set_tokens = 3U;
 constexpr std::size_t unknown_source_result_limit = 255U;
 constexpr std::size_t recognized_source_result_limit = 511U;
 constexpr std::string_view usage_message =
@@ -49,9 +48,9 @@ void send_result(std::string_view source, std::string_view key,
 }
 
 // Stores one setting through the replaceable configuration store.
-bool set_sd(std::string_view tag, std::string_view key, std::string_view value,
+bool set_sd(std::string_view key, std::string_view value,
             ConfigurationSetPort& port) {
-    return port.set_value(tag, key, value);
+    return port.set_value(key, value);
 }
 
 }  // namespace
@@ -74,13 +73,8 @@ void ConfigurationSet::execute(core::BytesView argument,
         return;
     }
     if (selector_matches(tokens[0], configuration_sources::sd)) {
-        const std::string tag = tokens.size() == 4U
-                                    ? tokens[1]
-                                    : std::string(mainboard_configuration_tag);
-        const std::string_view key = tokens.size() == 4U ? tokens[2] : tokens[1];
-        const std::string_view value = tokens.size() == 4U ? tokens[3] : tokens[2];
-        send_result(tokens[0], key, value,
-                    set_sd(tag, key, value, port), port);
+        send_result(tokens[0], tokens[1], tokens[2],
+                    set_sd(tokens[1], tokens[2], port), port);
         return;
     }
     send_console(tokens[0] + " source does not exist\r\n", port,

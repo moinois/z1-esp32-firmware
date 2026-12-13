@@ -23,11 +23,9 @@ public:
 
     std::optional<std::vector<firmware::core::ByteVector>>
     read_configuration_chunks(std::size_t maximum_chunk_size) override;
-    std::optional<std::string> read_value(std::string_view tag,
-                                          std::string_view key) override;
+    std::optional<std::string> read_value(std::string_view key) override;
     void send(firmware::core::Frame frame) override;
-    bool set_value(std::string_view tag, std::string_view key,
-                   std::string_view value) override;
+    bool set_value(std::string_view key, std::string_view value) override;
 
 private:
     firmware::application::TcpClientSession& session_;

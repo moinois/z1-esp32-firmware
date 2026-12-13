@@ -2,8 +2,6 @@
 #include "test.hpp"
 
 #include "application/configuration/configuration_get.hpp"
-#include "application/configuration/configuration_tags.hpp"
-#include "application/camera/camera_settings.hpp"
 
 #include <optional>
 #include <string>
@@ -40,16 +38,9 @@ public:
     }
 
     // Returns configured fresh SD lines and records each direct read.
-    std::optional<std::string> read_value(std::string_view tag,
-                                          std::string_view key) override {
+    std::optional<std::string> read_value(std::string_view key) override {
         ++sd_read_count;
-        if (tag == firmware::application::camera_configuration_tag &&
-            key == "key") {
-            return sd_value;
-        }
-        if (tag != firmware::application::mainboard_configuration_tag) {
-            return std::nullopt;
-        }
+        requested_key = key;
         return sd_value;
     }
 
@@ -63,6 +54,7 @@ public:
     std::optional<std::string> sd_value = std::string("sd-value");
     std::size_t live_read_count = 0U;
     std::size_t sd_read_count = 0U;
+    std::string requested_key;
     std::vector<Frame> sent;
 };
 
@@ -110,17 +102,14 @@ TEST_CASE(cfg_012_sd_get_parses_the_file_afresh_and_uses_console_response) {
                std::string("sd: key is set to sd-value\r\n"));
 }
 
-TEST_CASE(cfg_012_sd_get_forwards_tag_and_key_to_store) {
+TEST_CASE(cfg_010_sd_get_ignores_tokens_after_the_key) {
     LiveConfiguration live;
     FakeConfigurationGetPort port;
 
-    const std::string command =
-        std::string(" sd ") +
-        std::string(firmware::application::camera_configuration_tag) +
-        " key";
-    ConfigurationGet::execute(bytes(command), live, port);
+    ConfigurationGet::execute(bytes(" sd key ignored"), live, port);
 
     REQUIRE_EQ(port.sd_read_count, 1U);
+    REQUIRE_EQ(port.requested_key, std::string("key"));
     REQUIRE_EQ(text(port.sent[0].payload),
                std::string("sd: key is set to sd-value\r\n"));
 }

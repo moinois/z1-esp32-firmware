@@ -37,9 +37,10 @@ public:
         return live_chunks;
     }
 
-    bool set_value(std::string_view, std::string_view,
-                   std::string_view) override {
+    bool set_value(std::string_view key, std::string_view value) override {
         events.emplace_back("set");
+        requested_key = key;
+        requested_value = value;
         return set_succeeds;
     }
 
@@ -64,6 +65,8 @@ public:
     std::string removed_path;
     std::vector<std::string> events;
     std::vector<Frame> sent;
+    std::string requested_key;
+    std::string requested_value;
 };
 
 }  // namespace
@@ -90,6 +93,18 @@ TEST_CASE(cfg_031_sd_set_writes_unlinks_and_renames_even_if_unlink_fails) {
     REQUIRE_EQ(port.events, std::vector<std::string>({"set"}));
     REQUIRE_EQ(text(port.sent[0].payload),
                std::string("sd: key has been set to new\r\n"));
+}
+
+TEST_CASE(cfg_010_sd_set_ignores_tokens_after_the_value) {
+    LiveConfiguration live;
+    FakeConfigurationSetPort port;
+
+    ConfigurationSet::execute(bytes(" sd key value ignored"), live, port);
+
+    REQUIRE_EQ(port.requested_key, std::string("key"));
+    REQUIRE_EQ(port.requested_value, std::string("value"));
+    REQUIRE_EQ(text(port.sent[0].payload),
+               std::string("sd: key has been set to value\r\n"));
 }
 
 TEST_CASE(cfg_031_rename_failure_removes_temporary_and_reports_set_failure) {

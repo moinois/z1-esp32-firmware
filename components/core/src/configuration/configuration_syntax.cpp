@@ -34,29 +34,45 @@ std::uint16_t configuration_hash(std::string_view text) {
 }
 
 std::optional<ConfigurationEntry> parse_sd_config_line(std::string_view line) {
-    line = trim_ascii(line);
-    if (line.empty() || line.front() == ';') {
+    if (line.empty() || line.front() == ';' || line.front() == '\n' ||
+        line.front() == '\r') {
         return std::nullopt;
+    }
+
+    const std::size_t terminator = line.find_first_of("\r\n");
+    if (terminator != std::string_view::npos) {
+        line = line.substr(0U, terminator);
     }
 
     std::size_t delimiter = line.find('=');
+    bool space_delimiter = false;
     if (delimiter == std::string_view::npos) {
         delimiter = line.find(' ');
+        space_delimiter = true;
     }
     if (delimiter == std::string_view::npos) {
         return std::nullopt;
     }
 
-    const std::string_view key = trim_ascii(line.substr(0U, delimiter));
-    if (key.empty()) {
-        return std::nullopt;
+    std::string_view key = line.substr(0U, delimiter);
+    if (key.size() > 63U) key = key.substr(0U, 63U);
+    while (!key.empty() && (key.back() == ' ' || key.back() == '\t')) {
+        key.remove_suffix(1U);
     }
+
     std::string_view value = line.substr(delimiter + 1U);
+    while (!value.empty() && value.front() == ' ') value.remove_prefix(1U);
+    if (!space_delimiter) {
+        while (!value.empty() && value.front() == '\t') value.remove_prefix(1U);
+    }
     const std::size_t comment = value.find('#');
     if (comment != std::string_view::npos) {
         value = value.substr(0U, comment);
     }
-    value = trim_ascii(value);
+    while (value.size() >= 2U && is_ascii_whitespace(value.back())) {
+        value.remove_suffix(1U);
+    }
+    if (value.size() > 255U) value = value.substr(0U, 255U);
     return ConfigurationEntry{
         std::string(key),
         std::string(value),

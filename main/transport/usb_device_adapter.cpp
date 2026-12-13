@@ -193,14 +193,12 @@ public:
         return chunks;
     }
 
-    std::optional<std::string> read_value(std::string_view tag,
-                                          std::string_view key) override {
-        return ConfigurationFileStore{}.get_hashed(tag, key);
+    std::optional<std::string> read_value(std::string_view key) override {
+        return ConfigurationFileStore{}.get_raw_hashed(key);
     }
 
-    bool set_value(std::string_view tag, std::string_view key,
-                   std::string_view value) override {
-        return ConfigurationFileStore{}.set(tag, key, value);
+    bool set_value(std::string_view key, std::string_view value) override {
+        return ConfigurationFileStore{}.set_raw_key(key, value);
     }
 
     void send(firmware::core::Frame frame) override {

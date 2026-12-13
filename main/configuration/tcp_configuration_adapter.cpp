@@ -37,14 +37,13 @@ TcpConfigurationAdapter::read_configuration_chunks(
 }
 
 std::optional<std::string> TcpConfigurationAdapter::read_value(
-    std::string_view tag, std::string_view key) {
-    return ConfigurationFileStore{}.get_hashed(tag, key);
+    std::string_view key) {
+    return ConfigurationFileStore{}.get_raw_hashed(key);
 }
 
-bool TcpConfigurationAdapter::set_value(std::string_view tag,
-                                        std::string_view key,
+bool TcpConfigurationAdapter::set_value(std::string_view key,
                                         std::string_view value) {
-    return ConfigurationFileStore{}.set(tag, key, value);
+    return ConfigurationFileStore{}.set_raw_key(key, value);
 }
 
 void TcpConfigurationAdapter::send(firmware::core::Frame frame) {
