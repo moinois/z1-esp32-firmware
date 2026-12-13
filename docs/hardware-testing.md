@@ -17,7 +17,7 @@ never substitutes for electrical, timing, media, RF, or sensor conformance.
 | TCP, HTTP, and Wi-Fi | Four-client capacity, overflow and slot reuse, fragmentation, discovery, scans, diagnostics, static/API traffic, interrupted requests, credential persistence, and concurrent USB load | Long RF-loss, coexistence, and resource-endurance runs |
 | BLE and BLUFI | Machine-name advertising, GATT lifecycle, wire errors, DH/AES/CRC security, fragmentation, encrypted provisioning, concurrency, and post-OTA advertising recovery | Long RF coexistence and repeated provisioning endurance |
 | SD and configuration | Physical listing, configuration download/MD5, recoverable unique-name mutations, card removal/reinsertion, USB/TCP equality, and mock FAT fault paths | Injected physical FAT/media failures and long write endurance |
-| Controller and UART | Physical version, status, diagnostics, one representative ordinary LPC response, repeated and concurrent reads, homing-state propagation, and completed controller firmware/configuration transfers; all transfer error families through the controller mock | Electrical/timing faults, forced UART failures, and physical transfer error injection |
+| Controller and UART | Physical version, status, diagnostics, one representative ordinary LPC response, repeated and concurrent reads, homing-state propagation, completed controller firmware/configuration transfers, and movement-free streamed-play completion; all transfer error families through the controller mock | Electrical/timing faults, forced UART failures, and physical transfer error injection |
 | Camera and preview | Physical OV3660 JPEG streaming, reconnect/successor sessions, concurrent transports, and indexed AVI preview from physical SD | Long camera-to-SD recording, retention, and thermal/resource endurance |
 | OTA and persistence | Direct OTA across both partitions, rollback, receive-timeout recovery, SPIFFS replacement, identity/counter/Wi-Fi persistence, and mock NVS failures | Aggregate package with physical controller payload and repeated power-loss/endurance scenarios |
 | Web interface | Physical SPIFFS installation, assets, MIME types, configuration/diagnostics APIs, persistence, and error paths | Cross-browser visual and accessibility verification |
@@ -55,6 +55,10 @@ or `build/dev-mock-all/`, and write hardware reports below `build/hil/`. This
 keeps parallel builds distinguishable and makes complete cleanup possible from
 one known directory.
 
+`Z1_HIL_PLAY_LINE_COUNT` selects the positive number of comment-only lines in
+the physical streamed-play case. Its default is 128; larger values are useful
+for explicit throughput investigations but lengthen a mutating machine test.
+
 ## Fixture profiles
 
 ### Physical Makera Z1
@@ -70,6 +74,12 @@ Z1_HIL_CAMERA=1
 Z1_HIL_CONTROLLER=1
 Z1_HIL_BLE=1
 ```
+
+When a Shelly controls Z1 mains power, keep the output in its current state for
+at least ten seconds before every transition. In particular, leave the machine
+on for at least ten seconds before switching it off and leave it off for at
+least ten seconds before switching it on. This minimum dwell applies even when
+the next test is ready sooner.
 
 Then run:
 

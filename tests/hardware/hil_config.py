@@ -34,6 +34,7 @@ CONFIGURABLE_KEYS = frozenset(
         "Z1_HIL_MOCK_NVS",
         "Z1_HIL_MOCK_SD",
         "Z1_HIL_OTA_IMAGE",
+        "Z1_HIL_PLAY_LINE_COUNT",
         "Z1_HIL_PREVIEW_FILE",
         "Z1_HIL_SD",
         "Z1_HIL_SERIAL",

@@ -765,7 +765,12 @@ void serve_tcp_client(TcpClientContext* context) {
                 transfer_runtime.handle(frame,
                                          static_cast<std::uint64_t>(esp_timer_get_time() / 1000));
             },
-            {},
+            [](firmware::application::TcpClientSession& session,
+               const firmware::core::Frame&) {
+                TcpPlayPreparationAdapter play_port(session);
+                static_cast<void>(session.queue_frame(
+                    shared_play_session().status_reply(play_port)));
+            },
             [](firmware::application::TcpClientSession& session,
                const firmware::application::HostIdentity& owner) {
                 const auto diagnostic =

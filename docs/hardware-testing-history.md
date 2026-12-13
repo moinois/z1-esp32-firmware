@@ -1327,3 +1327,36 @@ one `PASS`. The complete read-only TCP rerun retained at
 off, and the Shelly reported output disabled at 0 W.
 
 [RUN-002]: https://github.com/f355/esp32_cnc_spec/blob/main/10-runtime-and-can.md#run-002
+
+## Physical streamed-play normal path and throughput (2026-12-13)
+
+Source inspection found that the production TCP dispatcher left the `0xb7`
+play-status sink empty even though routing and the portable dispatcher supported
+it. The target wiring now returns the shared play session's requester-local
+status. A release ESP32-S3 build passed before its raw mainboard image was
+installed through HTTP OTA on the physical Z1.
+
+The first physical case deliberately used only LF-terminated comments but was
+too long for its original 45-second deadline. That expectedly retained an
+active play file during the failed assertion and exposed a fixture-cleanup gap.
+The run was recovered with the controller's normal `abort 1` path; the play
+status returned to `|`, both temporary files were removed, and MPos/WPos were
+unchanged. The failed report remains at
+`build/hil/z1-streamed-play-precommit.json` as investigation evidence.
+
+The corrected fixture always aborts any still-active playback before restoring
+its temporary SD file. Fail-first inspection of the corrected and throughput
+reports found zero `FAIL` entries. The normal 128-line run observed `0xb7`
+transition from `|` to the exact path plus sidecar MD5 and back to `|`, while
+the physical controller produced its source-defined two-beep completion signal.
+Both five-axis coordinate vectors were byte-for-value unchanged.
+
+Start-to-stop timing includes the controller's source-defined 300 ms initial
+delay and the complete ESP SD, UART, and LPC parsing path. With play status
+sampled four times per second, the measured comment-only results were 128 lines
+in 1.242 seconds (103.1 lines/s), 512 in 6.873 seconds (74.5 lines/s), and 1,024
+in 24.891 seconds (41.1 lines/s). These are end-to-end observations, not pure
+LPC parser benchmarks; the decline with file length requires separate analysis
+before any maximum sustained-throughput claim. Z1 mains power remained on
+throughout the measurement series, exceeded the ten-second minimum dwell before
+shutdown, and the final Shelly status confirmed the output off at 0 W.
