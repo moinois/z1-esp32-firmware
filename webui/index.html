@@ -133,7 +133,7 @@
           <p>Install a generated <code>mainboard_firmware.bin</code> application image.</p>
           <label>Firmware image<input class="update-file" type="file" accept=".bin,application/octet-stream" required></label>
           <progress value="0" max="100">0%</progress>
-          <button type="submit">Install firmware</button>
+          <button class="update-submit" type="submit" disabled>Install firmware</button>
           <span class="update-status" role="status"></span>
         </form>
         <form class="update-card" data-endpoint="/updateffs" data-field="spiffs" data-kind="Web UI">
@@ -141,7 +141,7 @@
           <p>Install the generated <code>spiffs.bin</code> image for the active partition table.</p>
           <label>SPIFFS image<input class="update-file" type="file" accept=".bin,application/octet-stream" required></label>
           <progress value="0" max="100">0%</progress>
-          <button type="submit">Install Web UI</button>
+          <button class="update-submit" type="submit" disabled>Install Web UI</button>
           <span class="update-status" role="status"></span>
         </form>
       </div>

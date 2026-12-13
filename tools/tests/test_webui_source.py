@@ -284,8 +284,14 @@ class WebUiSourceTests(unittest.TestCase):
             if attributes.get("class") == "update-card"
         }
         self.assertEqual(endpoints, {"/update": "firmware", "/updateffs": "spiffs"})
+        update_buttons = self.document.with_attribute("class", "update-submit")
+        self.assertEqual(len(update_buttons), 2)
+        self.assertTrue(all("disabled" in button for button in update_buttons))
         self.assertIn("XMLHttpRequest", self.javascript)
         self.assertIn("window.confirm", self.javascript)
+        self.assertIn("button.disabled = uploading || !fileInput.files[0]", self.javascript)
+        self.assertIn("fileInput.disabled = uploading", self.javascript)
+        self.assertIn("addEventListener('change'", self.javascript)
         self.assertIn("{cache: 'no-store'}", self.javascript)
         self.assertIn("window.location.reload()", self.javascript)
         self.assertIn("automatic reconnection timed out", self.javascript)

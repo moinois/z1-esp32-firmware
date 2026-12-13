@@ -727,6 +727,15 @@ window.addEventListener('beforeunload', event => {
   event.returnValue = '';
 });
 
+/** Enables installation only while a file is selected and no upload is active. */
+function updateUploadAvailability(form) {
+  const fileInput = form.querySelector('.update-file');
+  const button = form.querySelector('button[type="submit"]');
+  const uploading = form.dataset.uploading === 'true';
+  fileInput.disabled = uploading;
+  button.disabled = uploading || !fileInput.files[0];
+}
+
 /** Uploads one selected firmware image with progress and explicit confirmation. */
 function upload(form) {
   const file = form.querySelector('.update-file').files[0];
@@ -742,7 +751,8 @@ function upload(form) {
   const request = new XMLHttpRequest();
   request.open('POST', form.dataset.endpoint, true);
   request.timeout = 120000;
-  button.disabled = true;
+  form.dataset.uploading = 'true';
+  updateUploadAvailability(form);
   progress.value = 0;
   message.textContent = `Uploading ${file.name}…`;
   request.upload.onprogress = event => {
@@ -767,29 +777,37 @@ function upload(form) {
         }
         await new Promise(resolve => window.setTimeout(resolve, 1000));
       }
-      button.disabled = false;
+      form.dataset.uploading = 'false';
+      updateUploadAvailability(form);
       message.textContent = `${kind} installed, but automatic reconnection timed out. Reload this page manually.`;
       return;
     }
-    button.disabled = false;
+    form.dataset.uploading = 'false';
+    updateUploadAvailability(form);
     message.textContent = `Install failed: ${request.responseText || `HTTP ${request.status}`}`;
   };
   request.onerror = () => {
-    button.disabled = false;
+    form.dataset.uploading = 'false';
+    updateUploadAvailability(form);
     message.textContent = 'Install failed: connection error';
   };
   request.ontimeout = () => {
-    button.disabled = false;
+    form.dataset.uploading = 'false';
+    updateUploadAvailability(form);
     message.textContent = 'Install failed: request timed out';
   };
   request.send(data);
 }
 
 document.querySelectorAll('.update-card').forEach(form => {
+  form.querySelector('.update-file').addEventListener('change', () => {
+    updateUploadAvailability(form);
+  });
   form.addEventListener('submit', event => {
     event.preventDefault();
     upload(form);
   });
+  updateUploadAvailability(form);
 });
 
 load();
