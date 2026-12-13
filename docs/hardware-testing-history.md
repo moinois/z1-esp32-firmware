@@ -1870,3 +1870,31 @@ pre-test SHA-256
 unavailable, so this adds no visual interaction evidence. No motion command or
 controller update was sent. Z1 remained powered at the user's request for
 manual inspection.
+
+## Source-ordered settings UI installation (2026-12-13)
+
+Commit `2a156a6` represented the headings and key order from the installed
+`config.txt` in schema version 3. It added 15 source-ordered sections, Machine
+Settings subgroup headings, and a default-off Advanced mode covering exactly
+the 61 keys between the source `Advanced Settings` and
+`Other settings for future use` headings. Toggling Advanced mode changes
+visibility without rebuilding rows or discarding dirty edits.
+
+After explicit approval, only the 720,896-byte release SPIFFS image was
+installed. Its SHA-256 was
+`98ac380602f6bf99113da9a6e677fa13cc9683ec4d6321ffa6b3e43c67536809`.
+Installation, reboot, mount, and a subsequent read-only asset check passed with
+zero `FAIL` entries in
+`build/hil/z1-config-sections-spiffs-install-2a156a6.json` and
+`build/hil/z1-config-sections-readonly-2a156a6.json`.
+
+The running target served `index.html`, `app.css`, `app.js`, and
+`settings-schema.json` byte for byte from the corresponding source files. The
+live schema reported version 3, 15 sections, 81 unique definitions, and 61
+advanced definitions. The read-only configuration API returned 81 records and
+81 unique keys. No configuration POST, application image, controller firmware,
+or motion command was issued. Browser automation remained unavailable, so the
+run adds target-runtime asset and API evidence but no visual interaction
+evidence. After the target had remained on for more than ten seconds, the
+Shelly outlet was switched off and left off for at least ten seconds; its final
+status reported `output=false` and 0.0 W.
