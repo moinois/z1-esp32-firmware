@@ -93,8 +93,8 @@ Automated status is deliberately compact. The current matrix contains 220
 
 Detailed coverage evidence is kept in
 [automated-verification-evidence.md](automated-verification-evidence.md).
-Physical status is deliberately compact. The current matrix contains 124 `Yes`,
-8 `Partial`, 6 `Pending fixture`, 87 `Skipped`, and 15 `Not required` rows. Every status
+Physical status is deliberately compact. The current matrix contains 125 `Yes`,
+7 `Partial`, 6 `Pending fixture`, 87 `Skipped`, and 15 `Not required` rows. Every status
 links directly to its detailed target and physical evidence in
 [physical-verification-evidence.md](physical-verification-evidence.md).
 
@@ -231,7 +231,7 @@ links directly to its detailed target and physical evidence in
 | [UPD-023](https://github.com/f355/esp32_cnc_spec/blob/main/09-firmware-update.md#upd-023) update-error broadcast arbitration | Shared global error-rate policy | Yes | [Skipped](physical-verification-evidence.md#phys-105) |
 | [UPD-040](https://github.com/f355/esp32_cnc_spec/blob/main/09-firmware-update.md#upd-040)--[UPD-043](https://github.com/f355/esp32_cnc_spec/blob/main/09-firmware-update.md#upd-043) update recovery and persistence | Application phase policy plus NVS byte adapter and update-task boot recovery | Yes | [Yes](physical-verification-evidence.md#phys-105a) |
 | [UPD-050](https://github.com/f355/esp32_cnc_spec/blob/main/09-firmware-update.md#upd-050), [UPD-052](https://github.com/f355/esp32_cnc_spec/blob/main/09-firmware-update.md#upd-052) visible update-state selection | Application implementation | Yes | [Yes](physical-verification-evidence.md#phys-106) |
-| [UPD-051](https://github.com/f355/esp32_cnc_spec/blob/main/09-firmware-update.md#upd-051), [UPD-054](https://github.com/f355/esp32_cnc_spec/blob/main/09-firmware-update.md#upd-054) controller-update progress and completion display | Application implementation | Yes | [Partial](physical-verification-evidence.md#phys-106a) |
+| [UPD-051](https://github.com/f355/esp32_cnc_spec/blob/main/09-firmware-update.md#upd-051), [UPD-054](https://github.com/f355/esp32_cnc_spec/blob/main/09-firmware-update.md#upd-054) controller-update progress and completion display | Application implementation | Yes | [Yes](physical-verification-evidence.md#phys-106a) |
 | [UPD-030](https://github.com/f355/esp32_cnc_spec/blob/main/09-firmware-update.md#upd-030)--[UPD-034](https://github.com/f355/esp32_cnc_spec/blob/main/09-firmware-update.md#upd-034) validated package application | Application implementation plus ESP-IDF `OtaUpdateAdapter` | Yes | [Yes](physical-verification-evidence.md#phys-107) |
 | [UPD-053](https://github.com/f355/esp32_cnc_spec/blob/main/09-firmware-update.md#upd-053)--[UPD-055](https://github.com/f355/esp32_cnc_spec/blob/main/09-firmware-update.md#upd-055) controller update handoff | Independent PSRAM-backed monitor with replaceable staged-file/channel/controller/phase port | Yes | [Skipped](physical-verification-evidence.md#phys-108) |
 | [UPD-001](https://github.com/f355/esp32_cnc_spec/blob/main/09-firmware-update.md#upd-001)--[UPD-003](https://github.com/f355/esp32_cnc_spec/blob/main/09-firmware-update.md#upd-003) aggregate paths and triggers | Application trigger plus ESP-IDF `FirmwareUpdateAdapter` task composition | Yes | [Yes](physical-verification-evidence.md#phys-109) |

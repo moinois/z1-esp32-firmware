@@ -16,7 +16,7 @@ endurance characterization are classified separately in
 
 | Actionability | Rows |
 |---|---:|
-| Existing physical evidence with a firmware-relevant residual | 10 |
+| Existing physical evidence with a firmware-relevant residual | 7 |
 | No qualifying physical evidence yet | 6 |
 
 ## Current Z1 and ordinary host interaction
@@ -26,7 +26,6 @@ interfaces. Mutating tests must retain their existing safety and restoration
 gates.
 
 - [CFG-030--CFG-034 configuration updates](physical-verification-evidence.md#phys-050)
-- [UPD-051, UPD-054 controller-update progress and completion display](physical-verification-evidence.md#phys-106a)
 - [RUN-021--RUN-023 wall-clock setting and side effects](physical-verification-evidence.md#phys-112a)
 - [PROJ-WEBUI-001 configuration web interface](physical-verification-evidence.md#phys-148)
 - [RUN-021--RUN-023 wall-clock set target adapter](physical-verification-evidence.md#phys-180a)
