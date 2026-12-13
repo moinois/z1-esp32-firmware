@@ -81,6 +81,20 @@ class WebUiSourceTests(unittest.TestCase):
         self.assertIn("{action: 'jog', axis, direction, step}", self.javascript)
         self.assertIn("details.push(currentMachineState)", self.javascript)
 
+    def test_alarm_unlock_requires_a_choice_and_idle_before_safe_z(self) -> None:
+        unlock = self.document.with_attribute("id", "unlock-machine")[0]
+        self.assertIn("unlock-machine", unlock["class"])
+        self.assertIn("hidden", unlock)
+        self.assertTrue(self.document.with_attribute("id", "unlock-dialog"))
+        self.assertIn("Unlock only", self.html)
+        self.assertIn("Unlock and move Z to safe location", self.html)
+        self.assertIn("machine.unlock_available === true", self.javascript)
+        self.assertIn("{action: 'unlock'}", self.javascript)
+        self.assertIn("{action: 'safe-z'}", self.javascript)
+        self.assertIn("waitForMachineIdle()", self.javascript)
+        self.assertIn("currentMachineState === 'Idle'", self.javascript)
+        self.assertIn("Z was not moved", self.javascript)
+
     def test_configuration_fields_match_persisted_parser_limits(self) -> None:
         key = self.document.with_attribute("class", "key")[0]
         self.assertEqual(key["maxlength"], "63")

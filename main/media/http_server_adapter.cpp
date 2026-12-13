@@ -798,7 +798,9 @@ esp_err_t machine_get_handler(httpd_req_t* request) {
         cJSON_AddBoolToObject(root, "connected", connected) == nullptr ||
         cJSON_AddStringToObject(root, "state", state.c_str()) == nullptr ||
         cJSON_AddBoolToObject(root, "jog_available",
-                              connected && state == "Idle") == nullptr) {
+                              connected && state == "Idle") == nullptr ||
+        cJSON_AddBoolToObject(root, "unlock_available",
+                              connected && state == "Alarm") == nullptr) {
         cJSON_Delete(root);
         httpd_resp_set_status(request, "500 Internal Server Error");
         return httpd_resp_sendstr(request, "Machine status allocation failed");
@@ -830,7 +832,13 @@ bool machine_request_is_json(httpd_req_t* request) {
             actual[expected.size()] == ';');
 }
 
-// Accepts only schema-bounded point jogs and the source-grounded M112 stop.
+bool machine_control_transfer_active() {
+    return controller_firmware_transfer_active() ||
+           controller_configuration_transfer_active() ||
+           controller_factory_transfer_active();
+}
+
+// Accepts only source-grounded control commands with state-specific admission.
 esp_err_t machine_post_handler(httpd_req_t* request) {
     if (!machine_request_is_json(request)) {
         httpd_resp_set_status(request, "415 Unsupported Media Type");
@@ -868,6 +876,32 @@ esp_err_t machine_post_handler(httpd_req_t* request) {
     const std::string_view action_name(action->valuestring);
     if (action_name == "emergency-stop") {
         frame = firmware::application::make_machine_emergency_stop_frame();
+    } else if (action_name == "unlock") {
+        const auto [connected, state] = observed_machine_state();
+        if (!connected || state != "Alarm") {
+            cJSON_Delete(root);
+            httpd_resp_set_status(request, "409 Conflict");
+            return httpd_resp_sendstr(request, "Unlock requires an observed Alarm state");
+        }
+        if (machine_control_transfer_active()) {
+            cJSON_Delete(root);
+            httpd_resp_set_status(request, "409 Conflict");
+            return httpd_resp_sendstr(request, "Unlock is unavailable during controller transfer");
+        }
+        frame = firmware::application::make_machine_unlock_frame();
+    } else if (action_name == "safe-z") {
+        const auto [connected, state] = observed_machine_state();
+        if (!connected || state != "Idle") {
+            cJSON_Delete(root);
+            httpd_resp_set_status(request, "409 Conflict");
+            return httpd_resp_sendstr(request, "Safe Z requires an observed Idle state");
+        }
+        if (machine_control_transfer_active()) {
+            cJSON_Delete(root);
+            httpd_resp_set_status(request, "409 Conflict");
+            return httpd_resp_sendstr(request, "Safe Z is unavailable during controller transfer");
+        }
+        frame = firmware::application::make_machine_safe_z_frame();
     } else if (action_name == "jog") {
         cJSON* axis = cJSON_GetObjectItemCaseSensitive(root, "axis");
         cJSON* direction = cJSON_GetObjectItemCaseSensitive(root, "direction");
@@ -891,9 +925,7 @@ esp_err_t machine_post_handler(httpd_req_t* request) {
             httpd_resp_set_status(request, "409 Conflict");
             return httpd_resp_sendstr(request, "Jog requires an observed Idle state");
         }
-        if (controller_firmware_transfer_active() ||
-            controller_configuration_transfer_active() ||
-            controller_factory_transfer_active()) {
+        if (machine_control_transfer_active()) {
             cJSON_Delete(root);
             httpd_resp_set_status(request, "409 Conflict");
             return httpd_resp_sendstr(request, "Jog is unavailable during controller transfer");

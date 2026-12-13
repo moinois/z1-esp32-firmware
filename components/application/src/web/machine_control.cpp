@@ -47,4 +47,12 @@ core::Frame make_machine_emergency_stop_frame() {
     return general_command("M112");
 }
 
+core::Frame make_machine_unlock_frame() {
+    return general_command("$X");
+}
+
+core::Frame make_machine_safe_z_frame() {
+    return general_command("M496.6");
+}
+
 }  // namespace firmware::application

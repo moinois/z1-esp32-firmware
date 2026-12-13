@@ -15,6 +15,8 @@ const machineStateElement = document.querySelector('#machine-state');
 const machineConnection = document.querySelector('#machine-connection');
 const controlStatus = document.querySelector('#control-status');
 const jogButtons = [...document.querySelectorAll('.jog-button')];
+const unlockButton = document.querySelector('#unlock-machine');
+const unlockDialog = document.querySelector('#unlock-dialog');
 const api = Object.freeze({
   firmwareInfo: '/api/firmware/info',
   machine: '/api/machine',
@@ -35,6 +37,7 @@ let suggestionSequence = 0;
 let deviceIdentityDetails = [];
 let currentMachineState = 'Unavailable';
 let machineStatusRequestActive = false;
+let unlockSequenceActive = false;
 
 const normalizeKey = key => key.trim().toUpperCase();
 
@@ -526,6 +529,9 @@ function applyMachineStatus(machine) {
   machineConnection.textContent = connected ? 'Controller connected' : 'Waiting for controller status';
   const jogAvailable = connected && machine.jog_available === true;
   jogButtons.forEach(button => { button.disabled = !jogAvailable; });
+  const unlockAvailable = connected && machine.unlock_available === true;
+  unlockButton.hidden = !unlockAvailable;
+  unlockButton.disabled = !unlockAvailable || unlockSequenceActive;
   renderDeviceStatus();
 }
 
@@ -536,7 +542,7 @@ async function loadMachineStatus() {
   try {
     applyMachineStatus(await json(api.machine));
   } catch {
-    applyMachineStatus({connected: false, state: 'Unavailable', jog_available: false});
+    applyMachineStatus({connected: false, state: 'Unavailable', jog_available: false, unlock_available: false});
   } finally {
     machineStatusRequestActive = false;
   }
@@ -546,6 +552,7 @@ async function loadMachineStatus() {
 async function sendMachineControl(request, pendingMessage, acceptedMessage) {
   controlStatus.textContent = pendingMessage;
   jogButtons.forEach(button => { button.disabled = true; });
+  let accepted = false;
   try {
     const response = await fetch(api.machine, {
       method: 'POST',
@@ -555,9 +562,53 @@ async function sendMachineControl(request, pendingMessage, acceptedMessage) {
     const body = await response.text();
     if (!response.ok) throw new Error(body || `HTTP ${response.status}`);
     controlStatus.textContent = acceptedMessage;
+    accepted = true;
   } catch (error) {
     controlStatus.textContent = `Command rejected: ${error.message}`;
   } finally {
+    await loadMachineStatus();
+  }
+  return accepted;
+}
+
+const wait = milliseconds => new Promise(resolve => window.setTimeout(resolve, milliseconds));
+
+/** Waits for a fresh controller Idle state before admitting the optional Z move. */
+async function waitForMachineIdle(timeoutMilliseconds = 10000) {
+  const deadline = Date.now() + timeoutMilliseconds;
+  while (Date.now() < deadline) {
+    await loadMachineStatus();
+    if (currentMachineState === 'Idle') return true;
+    await wait(250);
+  }
+  return false;
+}
+
+/** Unlocks an alarm and optionally raises Z only after Idle has been observed. */
+async function unlockMachine(moveToSafeZ) {
+  if (unlockSequenceActive) return;
+  unlockSequenceActive = true;
+  unlockButton.disabled = true;
+  try {
+    const unlocked = await sendMachineControl(
+      {action: 'unlock'},
+      'Unlocking machine…',
+      'Unlock accepted',
+    );
+    if (!unlocked || !moveToSafeZ) return;
+
+    controlStatus.textContent = 'Waiting for the controller to report Idle…';
+    if (!await waitForMachineIdle()) {
+      controlStatus.textContent = 'The controller did not report Idle; Z was not moved.';
+      return;
+    }
+    await sendMachineControl(
+      {action: 'safe-z'},
+      'Moving Z to the configured safe location…',
+      'Safe Z move accepted',
+    );
+  } finally {
+    unlockSequenceActive = false;
     await loadMachineStatus();
   }
 }
@@ -691,6 +742,15 @@ document.querySelector('#emergency-stop').addEventListener('click', () => {
     'Sending emergency stop…',
     'Emergency stop accepted',
   );
+});
+
+unlockButton.addEventListener('click', () => {
+  unlockDialog.returnValue = 'cancel';
+  unlockDialog.showModal();
+});
+unlockDialog.addEventListener('close', () => {
+  if (unlockDialog.returnValue === 'unlock') unlockMachine(false);
+  if (unlockDialog.returnValue === 'safe-z') unlockMachine(true);
 });
 
 document.querySelector('#table-view-button').addEventListener('click', () => switchSettingsView('table'));

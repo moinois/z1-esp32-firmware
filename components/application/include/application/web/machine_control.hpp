@@ -16,4 +16,10 @@ std::optional<core::Frame> make_machine_jog_frame(
 /** Builds the controller's immediate M112 emergency-stop command. */
 core::Frame make_machine_emergency_stop_frame();
 
+/** Builds the controller's source-grounded $X alarm-unlock command. */
+core::Frame make_machine_unlock_frame();
+
+/** Builds the controller command that raises Z to its configured clearance. */
+core::Frame make_machine_safe_z_frame();
+
 }  // namespace firmware::application

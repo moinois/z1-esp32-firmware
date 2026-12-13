@@ -39,3 +39,17 @@ TEST_CASE(web_control_emergency_stop_uses_m112_without_parameters) {
     REQUIRE_EQ(frame.type, 0xA2U);
     REQUIRE_EQ(text(frame.payload), std::string("M112"));
 }
+
+TEST_CASE(web_control_alarm_unlock_uses_the_controller_native_command) {
+    const auto frame = firmware::application::make_machine_unlock_frame();
+
+    REQUIRE_EQ(frame.type, 0xA2U);
+    REQUIRE_EQ(text(frame.payload), std::string("$X"));
+}
+
+TEST_CASE(web_control_safe_z_uses_the_controller_clearance_move) {
+    const auto frame = firmware::application::make_machine_safe_z_frame();
+
+    REQUIRE_EQ(frame.type, 0xA2U);
+    REQUIRE_EQ(text(frame.payload), std::string("M496.6"));
+}

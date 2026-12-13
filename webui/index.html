@@ -30,6 +30,7 @@
             <span class="machine-state-label">State</span>
             <strong id="machine-state" class="machine-state" data-state="unknown">Connecting…</strong>
             <span id="machine-connection">Waiting for controller status</span>
+            <button id="unlock-machine" type="button" class="unlock-machine" hidden>Unlock machine</button>
           </div>
         </div>
         <div class="control-layout">
@@ -164,6 +165,17 @@
         <button value="save">Save changes</button>
         <button value="discard" class="secondary">Discard changes</button>
         <button value="stay" class="secondary">Stay here</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="unlock-dialog">
+    <form method="dialog">
+      <h2>Unlock machine</h2>
+      <p>The controller is in Alarm state. Choose whether to only unlock it or also raise Z to the configured safe location after the controller reports Idle.</p>
+      <div class="dialog-actions">
+        <button value="unlock">Unlock only</button>
+        <button value="safe-z" class="secondary">Unlock and move Z to safe location</button>
+        <button value="cancel" class="secondary">Cancel</button>
       </div>
     </form>
   </dialog>
