@@ -6,9 +6,10 @@ import json
 import http.client
 import os
 import socket
+import threading
 import time
 from pathlib import Path
-from typing import Any, Dict, Iterator, List
+from typing import Any, Callable, Dict, Iterator, List
 
 import pytest
 
@@ -47,6 +48,24 @@ def pytest_configure(config: pytest.Config) -> None:
     config._z1_hil_results = []  # type: ignore[attr-defined]
 
 
+@pytest.fixture
+def hil_evidence(request: pytest.FixtureRequest) -> Callable[[Dict[str, Any]], None]:
+    """Records JSON-safe observations for the optional HIL report."""
+
+    observations: List[Dict[str, Any]] = []
+    observation_lock = threading.Lock()
+    request.node._z1_hil_evidence = observations  # type: ignore[attr-defined]
+
+    def record(observation: Dict[str, Any]) -> None:
+        # Validate at the call site so an unusable evidence record fails the
+        # test that produced it instead of failing only at session shutdown.
+        json.dumps(observation, sort_keys=True)
+        with observation_lock:
+            observations.append(observation)
+
+    return record
+
+
 def pytest_report_header() -> str:
     """Reports the local configuration source without exposing its values."""
 
@@ -61,11 +80,16 @@ def pytest_report_header() -> str:
 def pytest_collection_modifyitems(items: List[pytest.Item]) -> None:
     """Applies explicit environment gates to mutating and destructive cases."""
 
+    allow_motion = os.getenv("Z1_ALLOW_MOTION") == "1"
     allow_mutation = os.getenv("Z1_ALLOW_MUTATION") == "1"
     allow_destructive = os.getenv("Z1_ALLOW_DESTRUCTIVE") == "1"
     allow_large_file = os.getenv("Z1_RUN_LARGE_FILE_UPLOAD") == "1"
     for item in items:
-        if item.get_closest_marker("large_file") and not allow_large_file:
+        if item.get_closest_marker("motion") and not allow_motion:
+            item.add_marker(pytest.mark.skip(
+                reason="motion HIL test requires Z1_ALLOW_MOTION=1"
+            ))
+        elif item.get_closest_marker("large_file") and not allow_large_file:
             item.add_marker(pytest.mark.skip(
                 reason="large-file HIL requires Z1_RUN_LARGE_FILE_UPLOAD=1"
             ))
@@ -97,12 +121,18 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[Any]) -> 
         for value in marker.args
     ]
     status = "PASS" if report.passed else "SKIP" if report.skipped else "FAIL"
-    item.config._z1_hil_results.append({  # type: ignore[attr-defined]
+    result = {
         "test": item.nodeid,
         "requirements": requirements,
         "status": status,
         "detail": str(report.longrepr) if not report.passed else "",
-    })
+    }
+    evidence = getattr(item, "_z1_hil_evidence", None)
+    if evidence:
+        # Preserve observation order: status transitions and concurrent arrival
+        # order are evidence, not presentation details to sort away.
+        result["evidence"] = list(evidence)
+    item.config._z1_hil_results.append(result)  # type: ignore[attr-defined]
 
 
 def pytest_sessionfinish(session: pytest.Session) -> None:

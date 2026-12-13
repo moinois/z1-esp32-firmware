@@ -23,6 +23,7 @@ CONFIGURABLE_KEYS = frozenset(
         "Z1_HIL_CAN",
         "Z1_HIL_COMMUNITY_VERSION",
         "Z1_HIL_CONTROLLER",
+        "Z1_HIL_CONTROLLER_VERSION",
         "Z1_HIL_HOST",
         "Z1_HIL_LARGE_UPLOAD_BYTES",
         "Z1_HIL_MACHINE_NAME",
@@ -49,6 +50,7 @@ CONFIGURABLE_KEYS = frozenset(
 INVOCATION_ONLY_KEYS = frozenset(
     {
         "Z1_ALLOW_DESTRUCTIVE",
+        "Z1_ALLOW_MOTION",
         "Z1_ALLOW_MUTATION",
         "Z1_RUN_LARGE_FILE_UPLOAD",
     }

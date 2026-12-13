@@ -218,6 +218,7 @@ class HilFileTransferTests(unittest.TestCase):
                 [ReceivedFrame(FILE_DATA, b"\0\0\0\1abc")],
                 [ReceivedFrame(FILE_DATA, b"\0\0\0\2def")],
                 [ReceivedFrame(FILE_COMPLETE, b"ok\r\n")],
+                [ReceivedFrame(FILE_SUCCESS, b"Info: download success")],
             ]
         )
 
@@ -225,6 +226,25 @@ class HilFileTransferTests(unittest.TestCase):
         self.assertEqual(client.requests[0], (FILE_COMMAND, b"download /round.bin"))
         self.assertEqual(client.requests[1], (FILE_GEOMETRY, b""))
         self.assertEqual(client.requests[-1], (FILE_COMPLETE, b""))
+
+    def test_download_accepts_coalesced_completion_and_success(self) -> None:
+        """Retains both final target events when TCP returns them together."""
+
+        data = b"abc"
+        client = ScriptedClient(
+            [
+                [ReceivedFrame(FILE_MD5, hashlib.md5(data).hexdigest().encode())],
+                [ReceivedFrame(FILE_GEOMETRY, b"\0\0\0\1\0\3")],
+                [ReceivedFrame(FILE_DATA, b"\0\0\0\1" + data)],
+                [
+                    ReceivedFrame(FILE_COMPLETE, b"ok\r\n"),
+                    ReceivedFrame(FILE_SUCCESS, b"Info: download success"),
+                ],
+            ]
+        )
+
+        self.assertEqual(download_file(client, "/coalesced.bin"), data)
+        self.assertEqual(client.responses, [])
 
     def test_upload_continues_from_timed_retry_at_known_phase(self) -> None:
         data = b"abc"
@@ -276,6 +296,7 @@ class HilFileTransferTests(unittest.TestCase):
                 [ReceivedFrame(FILE_GEOMETRY, b"\0\0\0\1\0\3")],
                 [ReceivedFrame(FILE_DATA, b"\0\0\0\1log")],
                 [ReceivedFrame(FILE_COMPLETE, b"ok\r\n")],
+                [ReceivedFrame(FILE_SUCCESS, b"Info: download success")],
             ]
         )
 
@@ -294,6 +315,7 @@ class HilFileTransferTests(unittest.TestCase):
                 [],
                 [ReceivedFrame(FILE_DATA, b"\0\0\0\1" + data)],
                 [ReceivedFrame(FILE_COMPLETE, b"ok\r\n")],
+                [ReceivedFrame(FILE_SUCCESS, b"Info: download success")],
             ]
         )
 
@@ -311,6 +333,7 @@ class HilFileTransferTests(unittest.TestCase):
                 [ReceivedFrame(FILE_GEOMETRY, b"\0\0\0\1\0\x09")],
                 [ReceivedFrame(FILE_DATA, b"\0\0\0\1" + data)],
                 [ReceivedFrame(FILE_COMPLETE, b"ok\r\n")],
+                [ReceivedFrame(FILE_SUCCESS, b"Info: download success")],
             ]
         )
 
@@ -328,6 +351,7 @@ class HilFileTransferTests(unittest.TestCase):
                 [ReceivedFrame(FILE_GEOMETRY, b"\0\0\0\1\0\x08")],
                 [ReceivedFrame(FILE_DATA, b"\0\0\0\1" + data)],
                 [ReceivedFrame(FILE_COMPLETE, b"ok\r\n")],
+                [ReceivedFrame(FILE_SUCCESS, b"Info: download success")],
             ]
         )
 

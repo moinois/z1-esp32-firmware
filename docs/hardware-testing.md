@@ -17,7 +17,7 @@ never substitutes for electrical, timing, media, RF, or sensor conformance.
 | TCP, HTTP, and Wi-Fi | Four-client capacity, overflow and slot reuse, fragmentation, discovery, scans, diagnostics, static/API traffic, interrupted requests, credential persistence, and concurrent USB load | Long RF-loss, coexistence, and resource-endurance runs |
 | BLE and BLUFI | Machine-name advertising, GATT lifecycle, wire errors, DH/AES/CRC security, fragmentation, encrypted provisioning, concurrency, and post-OTA advertising recovery | Long RF coexistence and repeated provisioning endurance |
 | SD and configuration | Physical listing, configuration download/MD5, recoverable unique-name mutations, card removal/reinsertion, USB/TCP equality, and mock FAT fault paths | Injected physical FAT/media failures and long write endurance |
-| Controller and UART | Physical version, status, diagnostics, repeated coexistence reads; all firmware/configuration/factory transfer families through the controller mock | Electrical/timing faults and end-to-end physical controller firmware update |
+| Controller and UART | Physical version, status, diagnostics, one representative ordinary LPC response, repeated and concurrent reads, homing-state propagation, and completed controller firmware/configuration transfers; all transfer error families through the controller mock | Electrical/timing faults, forced UART failures, and physical transfer error injection |
 | Camera and preview | Physical OV3660 JPEG streaming, reconnect/successor sessions, concurrent transports, and indexed AVI preview from physical SD | Long camera-to-SD recording, retention, and thermal/resource endurance |
 | OTA and persistence | Direct OTA across both partitions, rollback, receive-timeout recovery, SPIFFS replacement, identity/counter/Wi-Fi persistence, and mock NVS failures | Aggregate package with physical controller payload and repeated power-loss/endurance scenarios |
 | Web interface | Physical SPIFFS installation, assets, MIME types, configuration/diagnostics APIs, persistence, and error paths | Cross-browser visual and accessibility verification |
@@ -123,6 +123,7 @@ the already flashed image; they do not enable mocks in live firmware.
 | Marker | Default | Permission |
 |---|---|---|
 | `readonly` | Enabled when its fixture is detected | Queries and observation only |
+| `motion` | Disabled | Requires `Z1_ALLOW_MOTION=1`; currently reserved for source-reviewed direct `G28.2` homing from verified `Idle` |
 | `mutating` | Disabled | Requires `Z1_ALLOW_MUTATION=1`; tests must restore or remove their unique data |
 | `large_file` | Disabled | Requires `Z1_RUN_LARGE_FILE_UPLOAD=1`; reserved for long-running physical-SD capacity checks |
 | `destructive` | Disabled | Requires `Z1_ALLOW_DESTRUCTIVE=1` and a documented recovery image/path |
@@ -161,6 +162,17 @@ python3 -m pytest tests/hardware \
 # Native USB only
 python3 -m pytest tests/hardware/test_usb.py -q
 
+# Physical controller reads through the configured TCP target
+Z1_HIL_TRANSPORT=tcp Z1_HIL_CONTROLLER=1 \
+python3 -m pytest tests/hardware/test_physical_controller.py -v \
+  --hil-report build/hil-lpc-readonly.json
+
+# Explicit physical homing after source review and machine-area inspection
+Z1_ALLOW_MOTION=1 Z1_HIL_TRANSPORT=tcp Z1_HIL_CONTROLLER=1 \
+python3 -m pytest \
+  tests/hardware/test_physical_controller.py::test_physical_controller_homing_exposes_home_then_idle_status \
+  -v --hil-report build/hil-lpc-homing.json
+
 # Recoverable mutations
 Z1_ALLOW_MUTATION=1 python3 -m pytest tests/hardware -m mutating
 
@@ -179,6 +191,10 @@ Write a machine-readable report with:
 python3 -m pytest tests/hardware --hil-report build/hil-results.json
 ```
 
+Tests using the `hil_evidence` fixture add their raw observations to the same
+report. The physical controller suite records request and response frame types,
+payloads in hexadecimal and ASCII, and elapsed time per read.
+
 Report vocabulary:
 
 - `PASS`: the declared fixture executed and matched the assertion;
@@ -191,7 +207,7 @@ Only a reviewed `PASS` may update physical evidence in
 ## Configuration keys
 
 All `Z1_HIL_*` entries below may be kept in `hil-config.env` or supplied as
-process environment overrides. The safety permissions in the final three rows
+process environment overrides. The safety permissions in the final four rows
 are process-only and are rejected if placed in the file.
 
 | Variable | Meaning |
@@ -213,6 +229,7 @@ are process-only and are rejected if placed in the file.
 | `Z1_HIL_STATIC_ASSET`, `Z1_HIL_STATIC_ASSET_TIMEOUT` | Optional private large web asset and bounded timeout |
 | `Z1_HIL_LARGE_UPLOAD_BYTES` | Optional byte count of at least 100 MiB; defaults to 100 MiB |
 | `Z1_HIL_USB_RESET` | Explicitly permits recoverable native USB reset cases |
+| `Z1_ALLOW_MOTION` | Enables reviewed axis-motion cases when set to `1` |
 | `Z1_ALLOW_MUTATION` | Enables recoverable mutations when set to `1` |
 | `Z1_RUN_LARGE_FILE_UPLOAD` | Explicitly enables the long-running physical-SD upload check when set to `1` |
 | `Z1_ALLOW_DESTRUCTIVE` | Enables firmware/partition replacement when set to `1` |
@@ -260,10 +277,18 @@ cannot capture boot output before SD mount and does not replace a COM fixture.
 
 ### Controller, camera, and CAN
 
-Physical controller tests are intentionally read-only: version, status,
-diagnostics, repeated queries, and coexistence. Transfer-family state machines,
-timeouts, malformed replies, cancellation, queue pressure, and UART
-fragmentation are exercised with the controller mock.
+Physical controller tests are read-only by default. They wait for a populated
+controller version and three consecutive `Idle` samples before validating the
+combined version, aggregate status structure, diagnostics, one source-reviewed
+ordinary LPC read as a transparent-routing probe, a read sequence that spans
+the UART inactivity window, and four persistent TCP clients reading concurrently.
+The separately gated motion case sends direct `G28.2` only from verified
+`Idle` and requires observable `Home` followed by stable `Idle`; it deliberately
+does not use `$H`, which would also clear an existing controller alarm.
+The source analysis and command-by-command safety classification are recorded in
+[controller-command-safety.md](controller-command-safety.md).
+Transfer-family state machines, timeouts, malformed replies, cancellation,
+queue pressure, and UART fragmentation are exercised with the controller mock.
 
 Physical OV3660 tests verify JPEG framing, stream reconnect, successor ownership,
 preview, concurrent USB/HTTP/controller traffic, and that an accepted recording

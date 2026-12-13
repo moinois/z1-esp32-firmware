@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 import json
+import re
 import signal
 import socket
 import time
@@ -22,6 +23,21 @@ def _payloads(frames) -> bytes:
     return b"\n".join(frame.payload for frame in frames)
 
 
+_CLOCK_RESPONSE = re.compile(rb"time = (-?\d+)\r\n\Z")
+_SERIAL_RESPONSE = re.compile(rb"sn = (null|[\x20-\x7e]{1,32})\n\Z")
+_RUNTIME_RESPONSE = re.compile(
+    rb"sys-time-data = "
+    rb"(null|invalid|\d{4}/\d{2}/\d{2} \d{2}:\d{2}),"
+    rb"(\d+),(\d+)\n\Z"
+)
+
+
+def _response(frames) -> bytes:
+    """Returns one local command response independent of frame chunking."""
+
+    return b"".join(frame.payload for frame in frames)
+
+
 def _directory_snapshot(client, path: bytes) -> bytes:
     """Returns directory data without depending on protocol frame chunking."""
 
@@ -35,12 +51,53 @@ def _directory_snapshot(client, path: bytes) -> bytes:
 @pytest.mark.hardware
 @pytest.mark.readonly
 @pytest.mark.requirement("RUN-010")
+@pytest.mark.requirement("RUN-011")
+@pytest.mark.requirement("RUN-012")
+@pytest.mark.requirement("RUN-020")
 @pytest.mark.requirement("RUN-040")
-def test_runtime_and_serial_reads(protocol_client) -> None:
-    assert b"sys-time-data" in _payloads(
-        protocol_client.exchange(GENERAL_COMMAND, b"sys-time", 4.0)
+@pytest.mark.requirement("RUN-041")
+@pytest.mark.requirement("RUN-042")
+def test_runtime_and_serial_reads(protocol_client, hil_evidence) -> None:
+    """Validates exact read replies without exposing the stored serial value."""
+
+    serial = _response(
+        protocol_client.exchange(GENERAL_COMMAND, b"sn-get", 4.0)
     )
-    assert protocol_client.exchange(GENERAL_COMMAND, b"sn-get", 4.0)
+    serial_match = _SERIAL_RESPONSE.fullmatch(serial)
+    assert serial_match, serial
+
+    clocks: list[int] = []
+    runtimes: list[tuple[int, int]] = []
+    timestamps: list[str] = []
+    for _ in range(2):
+        clock = _response(
+            protocol_client.exchange(GENERAL_COMMAND, b"time", 4.0)
+        )
+        clock_match = _CLOCK_RESPONSE.fullmatch(clock)
+        assert clock_match, clock
+        clocks.append(int(clock_match.group(1)))
+
+        runtime = _response(
+            protocol_client.exchange(GENERAL_COMMAND, b"sys-time", 4.0)
+        )
+        runtime_match = _RUNTIME_RESPONSE.fullmatch(runtime)
+        assert runtime_match, runtime
+        timestamps.append(runtime_match.group(1).decode("ascii"))
+        runtimes.append((int(runtime_match.group(2)), int(runtime_match.group(3))))
+
+    assert clocks[1] >= clocks[0]
+    assert runtimes[1][0] >= runtimes[0][0]
+    assert runtimes[1][1] >= runtimes[0][1]
+    hil_evidence({
+        "operation": "runtime-read-shape-and-repeatability",
+        "serial_state": "missing" if serial_match.group(1) == b"null" else "present",
+        "clock_delta_seconds": clocks[1] - clocks[0],
+        "runtime_counter_deltas": [
+            runtimes[1][0] - runtimes[0][0],
+            runtimes[1][1] - runtimes[0][1],
+        ],
+        "first_boot_states": timestamps,
+    })
 
 
 @pytest.mark.hardware

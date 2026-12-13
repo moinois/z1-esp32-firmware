@@ -390,6 +390,20 @@ def download_file(
         timeout_seconds,
     )
     _frame(responses, FILE_COMPLETE)
+    # HFTD-009 releases ownership only after the B4 acknowledgement and then
+    # emits a 0x90 success event. Consume that event before returning so a
+    # persistent transport cannot misattribute it to the caller's next command.
+    released = [
+        response
+        for response in responses
+        if response.frame_type in {FILE_SUCCESS, FILE_CANCEL}
+    ]
+    if not released:
+        released = client.receive(
+            timeout_seconds,
+            terminal_types=frozenset({FILE_SUCCESS, FILE_CANCEL}),
+        )
+    _frame(released, FILE_SUCCESS)
     calculated_md5 = hashlib.md5(content).hexdigest()
     if verify_md5 and calculated_md5 != advertised_md5:
         raise FileTransferError(

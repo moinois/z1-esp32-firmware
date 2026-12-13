@@ -1164,3 +1164,81 @@ update files remained absent after cold boot, and the Shelly output was
 verified off. No motion command or USB operation was used. Exact physical
 progress-display capture and failure, cancellation, timeout, and malformed
 controller-transfer paths remain outside this evidence.
+
+## Physical LPC read-only regression (2026-12-13)
+
+The physical-controller HIL was expanded from two basic cases into three
+transport-aware read-only cases. It now validates the exact combined controller
+and ESP identity, five-axis aggregate status structure, controller diagnostics,
+twelve alternating read cycles spanning the ten-second UART inactivity window,
+and four persistent TCP clients reading controller snapshots concurrently. The
+same optional HIL JSON report now retains frame types, payloads in hexadecimal
+and ASCII, and elapsed time for every observed read.
+
+The first development execution exposed a fixture timing assumption rather than
+a firmware failure: TCP port 2222 was available while the retained controller
+version was still empty and status was passing through the startup `Home` state.
+The preflight now waits for the populated controller version and then requires
+three consecutive `Idle` samples. Assertions during the actual regression were
+not weakened; every later status must remain `Idle`, every diagnostic must show
+`C:1` and RSSI insertion, and the controller version must equal the configured
+expected value.
+
+The final TCP execution passed 3/3 cases in 26.32 seconds with controller
+`2.3.1c` and ESP `0.1.13c`. The reviewed report contained 54 observations: five startup
+`Home` and 27 `Idle` responses, 11 diagnostics, raw and combined version
+responses, no routed `ALARM:` frame, and a maximum completed-read time of
+411.103 ms. It was generated below `build/` and removed with the reproducible
+build output after review. Only the preflight accepted `Home`; every status in
+the regression remained `Idle`. Z1 power was verified off afterward.
+
+This is end-to-end target-runtime evidence for TCP through ESP routing, retained
+controller snapshots, and the physical UART/controller link. It is not a raw
+UART waveform or direct LPC electrical-timing capture. The suite sent only
+`version`, `?`, and `diagnose`; it issued no motion, reset, file, update, USB, or
+controller-write operation.
+
+## Extended controller queries and homing (2026-12-13)
+
+The controller source at tag `2.3.1c` was reviewed before expanding the physical
+suite. The read-only catalog added `M114.2`, `M119`, `G28.6`, `M115`, `$G`, and
+`$#`; each command is followed by a fresh aggregate status that must remain
+`Idle`. The complete TCP read-only execution passed 4/4 cases in 26.09 seconds
+with 60 evidence records and 34 `Idle` status observations. No motion command
+was present in that run. This was an exploratory safety run, not LPC firmware
+conformance evidence. The continuing ESP regression retains only `M114.2` as a
+representative transparent-routing stimulus.
+
+The separately gated motion execution used direct `G28.2`, not `$H`, after three
+consecutive `Idle` samples. It passed in 7.65 seconds with 18 evidence records:
+ten observed `Home` states, seven `Idle` states including the stable preflight
+and completion, and an `ok` command response. No `Alarm` state was observed.
+This establishes physical machine-behavior evidence for homing and end-to-end
+status visibility through controller UART, ESP routing, and TCP. It does not
+validate LPC homing logic, motion accuracy, electrical timing, or deliberate
+endstop-fault behavior. The Shelly output was verified off at 0 W after the run.
+
+## Installed-image runtime and raw configuration gaps (2026-12-13)
+
+Additional TCP reads separated repository/target-build evidence from the image
+already installed on the Z1. The installed ESP identified as `0.1.13c`, but two
+fresh exact `time` requests produced no response and `sys-time` returned the
+older `YYYY-MM-DD HH:MM UTC` timestamp shape rather than [RUN-042]. The strict
+runtime test therefore remains failed for that installed image; its assertions
+were not relaxed.
+
+The existing `/sd/config.txt` downloaded successfully, its advertised MD5
+matched the downloaded bytes, and completion ownership was released before the
+next command. A raw `config-get sd SD_OK` then returned type `0x90` payload
+`sd: SD_OK is not in config\r\n` even though the same freshly downloaded file
+contains that parsed key. Source inspection found that the installed adapter's
+namespace assumption did not implement [CFG-010] and [CFG-012]. The repository
+implementation now forwards raw keys, performs the normative 511-byte fresh
+read and hash lookup, and preserves raw keys for updates. Portable tests and a
+fresh ESP32-S3 target build pass, but physical closure requires installing that
+new image and rerunning the strict read-only cases. No flash occurred during
+this investigation, and the Shelly output was verified off after every run.
+
+[CFG-010]: https://github.com/f355/esp32_cnc_spec/blob/main/06-storage-and-configuration.md#cfg-010
+[CFG-012]: https://github.com/f355/esp32_cnc_spec/blob/main/06-storage-and-configuration.md#cfg-012
+[RUN-042]: https://github.com/f355/esp32_cnc_spec/blob/main/10-runtime-and-can.md#run-042
