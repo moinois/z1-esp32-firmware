@@ -84,6 +84,7 @@ add_executable(
     protocol/test_text.cpp
     protocol/test_status.cpp
     update/test_update.cpp
+    update/test_esp_image.cpp
     update/test_update_application.cpp
     update/test_update_controller.cpp
     update/test_update_deletion.cpp

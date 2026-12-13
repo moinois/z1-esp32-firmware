@@ -573,6 +573,11 @@ video server reserves two slots for its two WebSocket routes. This overrides
 ESP-IDF's lower default so adding the raw API cannot silently prevent later
 update handlers from registering.
 
+Aggregate mainboard-image validation follows the ESP-IDF image layout: segment
+data contributes to the XOR checksum, then the checksum is read from the final
+byte of the next 16-byte-aligned block. Padding between the final segment and
+that byte is not mistaken for the checksum.
+
 Settings are the default tab. A separate firmware/Web UI tab uploads an ESP32
 application image to `/update` or the matching-partition-table `spiffs.bin` to
 `/updateffs`. Both actions show transfer progress and require explicit browser
