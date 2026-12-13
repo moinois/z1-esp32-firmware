@@ -9,7 +9,7 @@ namespace firmware::target {
 
 /** Runs NVS-backed runtime commands and responds to the originating TCP session. */
 class TcpRuntimeCommandAdapter final : public NvsRuntimeCommandPort,
-                                       private FrameSink {
+                                       public FrameSink {
 public:
     explicit TcpRuntimeCommandAdapter(firmware::application::TcpClientSession& session);
 

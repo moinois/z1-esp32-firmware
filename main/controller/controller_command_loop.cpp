@@ -229,12 +229,12 @@ void controller_command_task(void*) {
         vTaskDelete(nullptr);
         return;
     }
-    EspWallClockAdapter wall_clock(&channel);
-    WallClockCommandDispatcher dispatcher(wall_clock);
     NvsSerialNumberAdapter serial_port(&channel);
     firmware::application::SerialNumberService serial_service(serial_port);
     ControllerRuntimeCommandAdapter runtime_port(channel);
     firmware::application::RuntimeCommandService runtime_service(runtime_port);
+    EspWallClockAdapter wall_clock(runtime_port);
+    WallClockCommandDispatcher dispatcher(wall_clock);
     RecordingRequestState recording_state;
     firmware::core::StreamDecoder decoder(
         firmware::core::StreamPolicy::controller_uart());

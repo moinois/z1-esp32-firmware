@@ -9,7 +9,7 @@ class ControllerChannelAdapter;
 
 /** Executes NVS-backed runtime commands originating from the controller UART. */
 class ControllerRuntimeCommandAdapter final : public NvsRuntimeCommandPort,
-                                              private FrameSink {
+                                              public FrameSink {
 public:
     explicit ControllerRuntimeCommandAdapter(ControllerChannelAdapter& channel);
 

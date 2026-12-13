@@ -43,7 +43,7 @@ std::optional<std::string> NvsRuntimeCommandPort::format_utc_minute(
     std::tm utc{};
     if (gmtime_r(&value, &utc) == nullptr) return std::nullopt;
     char buffer[32];
-    if (std::strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M UTC", &utc) == 0U) {
+    if (std::strftime(buffer, sizeof(buffer), "%Y/%m/%d %H:%M", &utc) == 0U) {
         return std::nullopt;
     }
     return std::string(buffer);

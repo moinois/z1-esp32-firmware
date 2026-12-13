@@ -6,6 +6,9 @@
 
 TEST_CASE(local_classifier_maps_runtime_commands) {
     REQUIRE_EQ(firmware::application::classify_local_command(
+                    firmware::core::CommandKind::time),
+               firmware::application::LocalCommandFamily::runtime);
+    REQUIRE_EQ(firmware::application::classify_local_command(
                     firmware::core::CommandKind::system_time),
                firmware::application::LocalCommandFamily::runtime);
     REQUIRE_EQ(firmware::application::classify_local_command(

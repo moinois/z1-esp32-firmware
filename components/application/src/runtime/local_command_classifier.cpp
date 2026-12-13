@@ -5,6 +5,7 @@ namespace firmware::application {
 
 LocalCommandFamily classify_local_command(core::CommandKind command) {
     switch (command) {
+        case core::CommandKind::time:
         case core::CommandKind::system_time:
         case core::CommandKind::clear_first_time:
             return LocalCommandFamily::runtime;

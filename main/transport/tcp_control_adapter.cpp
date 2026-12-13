@@ -21,6 +21,7 @@
 #include "recording_request_state.hpp"
 #include "tcp_serial_number_adapter.hpp"
 #include "tcp_runtime_command_adapter.hpp"
+#include "wall_clock_adapter.hpp"
 #include "tcp_filesystem_adapter.hpp"
 #include "tcp_file_transfer_adapter.hpp"
 #include "tcp_filesystem_query_adapter.hpp"
@@ -332,6 +333,7 @@ void handle_tcp_local_frame(firmware::application::TcpClientSession& session,
         && match.kind != firmware::core::CommandKind::record_stop) {
         if (match.kind != firmware::core::CommandKind::serial_get
             && match.kind != firmware::core::CommandKind::serial_set
+            && match.kind != firmware::core::CommandKind::time
             && match.kind != firmware::core::CommandKind::system_time
             && match.kind != firmware::core::CommandKind::clear_first_time
             && match.kind != firmware::core::CommandKind::wlan
@@ -358,7 +360,12 @@ void handle_tcp_local_frame(firmware::application::TcpClientSession& session,
         const std::string_view command(
             reinterpret_cast<const char*>(frame.payload.data()),
             frame.payload.size());
-        if (match.kind == firmware::core::CommandKind::serial_get
+        if (match.kind == firmware::core::CommandKind::time) {
+            TcpRuntimeCommandAdapter response_sink(session);
+            EspWallClockAdapter wall_clock(response_sink);
+            firmware::application::WallClockService service(wall_clock);
+            service.handle(command);
+        } else if (match.kind == firmware::core::CommandKind::serial_get
             || match.kind == firmware::core::CommandKind::serial_set) {
             static_cast<void>(run_tcp_nvs_command(
                 session,

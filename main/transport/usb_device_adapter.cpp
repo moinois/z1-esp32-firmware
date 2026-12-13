@@ -44,6 +44,7 @@
 #include "wifi_persistence_constants.hpp"
 #include "runtime_operation_capacity.hpp"
 #include "nvs_command_ports.hpp"
+#include "wall_clock_adapter.hpp"
 #include "recording_request_state.hpp"
 #include "core/protocol/text.hpp"
 #include "core/protocol/frame.hpp"
@@ -164,6 +165,7 @@ public:
 };
 
 UsbFrameSink usb_frame_sink;
+EspWallClockAdapter wall_clock_port(usb_frame_sink);
 firmware::core::StreamDecoder decoder(firmware::core::StreamPolicy::usb());
 RecordingRequestState recording_state;
 firmware::application::LiveConfiguration usb_live_configuration;
@@ -1032,7 +1034,10 @@ void usb_local_command_task(void* /* unused */) {
         const std::string_view command(
             reinterpret_cast<const char*>(command_frame->payload.data()),
             command_frame->payload.size());
-        if (match.kind == firmware::core::CommandKind::record_start ||
+        if (match.kind == firmware::core::CommandKind::time) {
+            firmware::application::WallClockService service(wall_clock_port);
+            service.handle(command);
+        } else if (match.kind == firmware::core::CommandKind::record_start ||
             match.kind == firmware::core::CommandKind::record_stop) {
             const auto result = firmware::application::handle_recording_command(
                 match.kind, recording_state.requested());
@@ -1536,7 +1541,8 @@ void consume_received_bytes(const std::uint8_t* bytes, std::size_t size) {
                 static_cast<void>(enqueue_usb_local_command(frame));
                 continue;
             }
-            if (match.kind == firmware::core::CommandKind::serial_get ||
+            if (match.kind == firmware::core::CommandKind::time ||
+                match.kind == firmware::core::CommandKind::serial_get ||
                 match.kind == firmware::core::CommandKind::serial_set) {
                 static_cast<void>(enqueue_usb_local_command(frame));
                 continue;
