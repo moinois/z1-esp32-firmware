@@ -9,6 +9,15 @@
       "tag": "v1.1.2",
       "asset": "lpc1768.bin",
       "sha256": "50169068a4021795f3424e0423606f323f84026c2705c0a18f010990fca6b18e"
+    },
+    "community-z1-v2.3.1c": {
+      "family": "carvera-community-z1",
+      "display_name": "Carvera Community Z1 Firmware v2.3.1c",
+      "firmware_version": "2.3.1",
+      "repository": "Carvera-Community/Carvera_Community_Firmware",
+      "tag": "2.3.1c",
+      "asset": "firmware-z1-2.3.1c.bin",
+      "sha256": "ceebfc7bc35799426871e70833fd24bea18cd1d0e36b1f42172b465382471060"
     }
   }
 }

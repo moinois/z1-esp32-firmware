@@ -31,8 +31,8 @@ def load_catalog(path: Path) -> dict[str, dict[str, object]]:
         match = SEMVER.fullmatch(str(payload["firmware_version"]))
         if match is None:
             raise ValueError(f"{payload_id} has invalid firmware_version")
-        if payload["tag"] != f"v{payload['firmware_version']}":
-            raise ValueError(f"{payload_id} tag does not match firmware_version")
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", str(payload["tag"])):
+            raise ValueError(f"{payload_id} has invalid tag")
         if not SHA256.fullmatch(str(payload["sha256"])):
             raise ValueError(f"{payload_id} has invalid sha256")
         if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", str(payload["repository"])):

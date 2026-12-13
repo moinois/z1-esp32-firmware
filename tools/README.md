@@ -231,7 +231,9 @@ file, is rejected.
 Published controller payload identities are recorded in
 `release/controller-payloads.json`. `controller_payload_catalog.py` validates
 that catalog and resolves an approved ID to its exact repository, tag, asset,
-SHA-256, and SemVer-derived controller version. The release workflow never
+SHA-256, and SemVer-derived controller version. The catalog tag is the exact
+upstream release tag and may retain a community marker that cannot be encoded
+in the package's three numeric version bytes. The release workflow never
 downloads an unlisted or floating controller artifact.
 
 Build a controller-only package explicitly with:

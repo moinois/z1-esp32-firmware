@@ -24,6 +24,7 @@ on:
           # BEGIN GENERATED CONTROLLER PAYLOAD OPTIONS
           - None (do not update LPC)
           - Official Makera Z1 Firmware v1.1.2
+          - Carvera Community Z1 Firmware v2.3.1c
           # END GENERATED CONTROLLER PAYLOAD OPTIONS
       publish_release:
         description: Create the tag and GitHub Release after successful verification

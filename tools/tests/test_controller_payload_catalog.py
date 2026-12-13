@@ -21,3 +21,11 @@ def test_official_payload_identity_and_encoded_version() -> None:
     payload_id, resolved = resolve_payload(load_catalog(Path("release/controller-payloads.json")), str(payload["display_name"]))
     assert payload_id == "official-z1-v1.1.2"
     assert resolved == payload
+
+
+def test_community_z1_payload_uses_numeric_header_version_and_exact_release() -> None:
+    payload = load_catalog(Path("release/controller-payloads.json"))["community-z1-v2.3.1c"]
+    assert payload["tag"] == "2.3.1c"
+    assert payload["asset"] == "firmware-z1-2.3.1c.bin"
+    assert payload["sha256"] == "ceebfc7bc35799426871e70833fd24bea18cd1d0e36b1f42172b465382471060"
+    assert encoded_version(str(payload["firmware_version"])) == 0x00020301
