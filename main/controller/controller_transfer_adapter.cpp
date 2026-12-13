@@ -5,6 +5,7 @@
 #include "esp_heap_caps.h"
 
 #include "controller_channel_adapter.hpp"
+#include "controller_command_loop.hpp"
 #include "runtime_status_adapter.hpp"
 #include "firmware_update_adapter.hpp"
 
@@ -150,6 +151,7 @@ bool ControllerTransferAdapter::send(firmware::core::Frame frame) {
         ESP_LOGE("uart_task", "UART send failed");
         return false;
     }
+    controller_transfer_frame_sent(frame.type);
     return true;
 }
 

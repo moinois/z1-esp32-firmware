@@ -149,7 +149,7 @@ TEST_CASE(upd_004_and_005_absent_aggregate_cleans_then_sends_exact_reset) {
                                          "/sd/firmware.bin"}));
     REQUIRE_EQ(port.controller_types, std::vector<std::uint8_t>({0xA2U}));
     REQUIRE_EQ(port.controller_payloads,
-               std::vector<ByteVector>({{'r', 'e', 's', 'e', 't', 0U}}));
+               std::vector<ByteVector>({{'r', 'e', 's', 'e', 't', '\n'}}));
 }
 
 TEST_CASE(upd_020_nondestructive_load_failures_publish_and_leave_aggregate) {

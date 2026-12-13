@@ -1,5 +1,6 @@
 /** @file @brief Implements aggregate cleanup, read-failure classification, and validation. */
 #include "application/update/update_validation.hpp"
+#include "application/controller/controller_command_frames.hpp"
 #include "core/filesystem/sd_user_path.hpp"
 #include "core/protocol/protocol_constants.hpp"
 
@@ -18,9 +19,6 @@ namespace {
 const std::string aggregate_path = core::physical_sd_path("/firmware.bin");
 const std::string partial_aggregate_path =
     core::physical_sd_path("/firmware.bin.part");
-constexpr std::array<std::uint8_t, 6U> reset_command{
-    'r', 'e', 's', 'e', 't', 0U};
-
 }  // namespace
 
 UpdateBytes::UpdateBytes(core::ByteVector bytes) {
@@ -49,9 +47,9 @@ std::optional<ValidatedUpdatePackage> UpdateValidationService::validate(
     port_.clear_attributes(aggregate_path);
     UpdateLoadResult loaded = port_.load_aggregate(aggregate_path);
     if (loaded.failure == UpdateLoadFailure::absent) {
+        const auto reset = controller_reset_command();
         port_.send_controller_packet(
-            core::protocol::general_command,
-            core::BytesView(reset_command.data(), reset_command.size()));
+            reset.type, core::BytesView(reset.payload.data(), reset.payload.size()));
         return std::nullopt;
     }
 

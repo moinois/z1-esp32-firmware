@@ -37,4 +37,13 @@ bool controller_firmware_transfer_active();
 bool controller_configuration_transfer_active();
 bool controller_factory_transfer_active();
 
+/// Records one transfer-family frame observed on the controller UART.
+void controller_transfer_frame_received(std::uint8_t type);
+
+/// Releases the transfer barrier after a terminal response was written.
+void controller_transfer_frame_sent(std::uint8_t type);
+
+/// Reports whether transfer-family traffic still blocks ordinary queries.
+bool controller_transfer_barrier_active();
+
 }  // namespace firmware::target

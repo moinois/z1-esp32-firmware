@@ -45,6 +45,7 @@
 #include "host_output_adapter.hpp"
 
 #include <cstdint>
+#include <atomic>
 #include <optional>
 
 namespace firmware::target {
@@ -83,6 +84,7 @@ firmware::application::ControllerTransferInbox factory_inbox(
     firmware::core::protocol::factory_family);
 firmware::application::ControllerTransferInbox play_inbox(
     firmware::core::protocol::play_family);
+std::atomic_bool controller_transfer_barrier_pending{false};
 SemaphoreHandle_t firmware_inbox_mutex = nullptr;
 SemaphoreHandle_t configuration_inbox_mutex = nullptr;
 SemaphoreHandle_t factory_inbox_mutex = nullptr;
@@ -247,14 +249,6 @@ void controller_command_task(void*) {
     std::uint8_t input[controller_read_buffer_size];
     for (;;) {
         drain_forwarded_frames(channel);
-        const auto due_queries = query_scheduler.poll(
-            static_cast<std::uint64_t>(esp_timer_get_time() / 1000LL), true);
-        for (const auto& query : due_queries) {
-            const auto encoded = firmware::core::encode_controller_frame(query);
-            if (!encoded.empty()) {
-                write_controller_frame(channel, encoded);
-            }
-        }
         const auto now_milliseconds =
             static_cast<std::uint64_t>(esp_timer_get_time() / 1000LL);
         for (const auto& alarm : activity_monitor.poll(now_milliseconds)) {
@@ -263,10 +257,10 @@ void controller_command_task(void*) {
                 firmware::application::HostOutputSource::inactivity_alarm));
         }
         const int count = channel.read(input, sizeof(input));
-        if (count <= 0) continue;
-        const auto frames = decoder.push(
-            {input, static_cast<std::size_t>(count)});
-        for (const auto& frame : frames) {
+        if (count > 0) {
+            const auto frames = decoder.push(
+                {input, static_cast<std::size_t>(count)});
+            for (const auto& frame : frames) {
             activity_monitor.record_valid_frame(
                 static_cast<std::uint64_t>(esp_timer_get_time() / 1000LL));
             observe_controller_machine_response(frame);
@@ -299,16 +293,19 @@ void controller_command_task(void*) {
             const std::uint8_t family =
                 frame.type & firmware::core::protocol::family_mask;
             if (family == firmware::core::protocol::firmware_family) {
+                controller_transfer_frame_received(frame.type);
                 static_cast<void>(enqueue_controller_inbox(
                     firmware_inbox, firmware_inbox_mutex, frame));
                 continue;
             }
             if (family == firmware::core::protocol::configuration_family) {
+                controller_transfer_frame_received(frame.type);
                 static_cast<void>(enqueue_controller_inbox(
                     configuration_inbox, configuration_inbox_mutex, frame));
                 continue;
             }
             if (family == firmware::core::protocol::factory_family) {
+                controller_transfer_frame_received(frame.type);
                 static_cast<void>(enqueue_controller_inbox(
                     factory_inbox, factory_inbox_mutex, frame));
                 continue;
@@ -330,7 +327,7 @@ void controller_command_task(void*) {
                 match.kind == firmware::core::CommandKind::record_stop) {
                 static_cast<void>(local_commands.enqueue(frame));
             }
-        }
+            }
         if (const auto local_frame = local_commands.dequeue();
             local_frame.has_value()) {
             const std::string_view command(
@@ -358,6 +355,20 @@ void controller_command_task(void*) {
                 }
             }
             vTaskDelay(pdMS_TO_TICKS(10U));
+        }
+        }
+        const bool controller_transfer_active =
+            controller_firmware_transfer_active() ||
+            controller_configuration_transfer_active() ||
+            controller_factory_transfer_active();
+        const auto due_queries = query_scheduler.poll(
+            static_cast<std::uint64_t>(esp_timer_get_time() / 1000LL),
+            !controller_transfer_active && !controller_transfer_barrier_active());
+        for (const auto& query : due_queries) {
+            const auto encoded = firmware::core::encode_controller_frame(query);
+            if (!encoded.empty()) {
+                write_controller_frame(channel, encoded);
+            }
         }
     }
 }
@@ -420,6 +431,41 @@ bool controller_configuration_transfer_active() {
 
 bool controller_factory_transfer_active() {
     return active_factory != nullptr && active_factory->active();
+}
+
+void controller_transfer_frame_received(std::uint8_t type) {
+    const std::uint8_t family =
+        type & firmware::core::protocol::family_mask;
+    if (family != firmware::core::protocol::firmware_family &&
+        family != firmware::core::protocol::configuration_family &&
+        family != firmware::core::protocol::factory_family) {
+        return;
+    }
+    if ((type & firmware::core::protocol::operation_mask) ==
+        firmware::core::protocol::transfer_complete) {
+        controller_transfer_barrier_pending.store(false,
+                                                  std::memory_order_release);
+    } else {
+        controller_transfer_barrier_pending.store(true,
+                                                  std::memory_order_release);
+    }
+}
+
+void controller_transfer_frame_sent(std::uint8_t type) {
+    const std::uint8_t family =
+        type & firmware::core::protocol::family_mask;
+    if ((family == firmware::core::protocol::firmware_family ||
+         family == firmware::core::protocol::configuration_family ||
+         family == firmware::core::protocol::factory_family) &&
+        (type & firmware::core::protocol::operation_mask) ==
+            firmware::core::protocol::transfer_cancel) {
+        controller_transfer_barrier_pending.store(false,
+                                                  std::memory_order_release);
+    }
+}
+
+bool controller_transfer_barrier_active() {
+    return controller_transfer_barrier_pending.load(std::memory_order_acquire);
 }
 
 }  // namespace firmware::target
