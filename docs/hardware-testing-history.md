@@ -1556,3 +1556,18 @@ evidence.
 
 After the final ownership run and evidence review, Z1 mains power was disabled
 and the Shelly reported the output off at 0 W.
+
+## Default station hostname observation (2026-12-13)
+
+A new read-only HIL case resolves the explicitly declared interface hostname
+and requires the already selected target address to occur in its IPv4 records.
+The declaration must be the exact normative value `espressif`; an arbitrary
+alias such as the installation-specific `cnc.away` cannot satisfy NET-007.
+`build/hil/z1-default-hostname-20261213.json` passed with `FAIL=0` and observed
+both `192.168.8.119` and `192.168.8.236` for `espressif`, as expected because
+two Z1 units are present on the network. The HIL target was explicitly pinned
+to `192.168.8.236`, which separately resolved as `cnc.away` and served the
+installed community Web UI. The test therefore proves the hostname on the
+intended target without treating the duplicate DHCP name as unique identity.
+After the observation, Z1 mains power was disabled and the Shelly reported the
+output off at 0 W.

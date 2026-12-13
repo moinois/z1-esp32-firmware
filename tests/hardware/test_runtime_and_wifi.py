@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 import json
+import os
 import re
 import signal
 import socket
@@ -30,6 +31,47 @@ _RUNTIME_RESPONSE = re.compile(
     rb"(null|invalid|\d{4}/\d{2}/\d{2} \d{2}:\d{2}),"
     rb"(\d+),(\d+)\n\Z"
 )
+
+
+@pytest.mark.hardware
+@pytest.mark.readonly
+@pytest.mark.wifi
+@pytest.mark.requirement("NET-007")
+def test_default_station_hostname_resolves_selected_target(
+    tcp_host: str, hil_evidence
+) -> None:
+    """Observes the target's exact DHCP/interface hostname from the host."""
+
+    observed_hostname = os.getenv("Z1_HIL_INTERFACE_HOSTNAME")
+    if not observed_hostname:
+        pytest.skip(
+            "interface hostname observation requires "
+            "Z1_HIL_INTERFACE_HOSTNAME=espressif"
+        )
+    assert observed_hostname == "espressif", (
+        "NET-007 requires the exact default hostname 'espressif', got "
+        f"{observed_hostname!r}"
+    )
+    try:
+        records = socket.getaddrinfo(
+            observed_hostname,
+            None,
+            family=socket.AF_INET,
+            type=socket.SOCK_STREAM,
+        )
+    except socket.gaierror as error:
+        pytest.fail(f"cannot observe interface hostname {observed_hostname!r}: {error}")
+    addresses = sorted({record[4][0] for record in records})
+    assert tcp_host in addresses, (
+        f"selected target {tcp_host} is absent from {observed_hostname!r} "
+        f"interface records {addresses!r}"
+    )
+    hil_evidence({
+        "operation": "default-interface-hostname",
+        "hostname": observed_hostname,
+        "selected_target": tcp_host,
+        "observed_ipv4": addresses,
+    })
 
 
 def _runtime_response(frames, pattern: re.Pattern[bytes]) -> bytes:

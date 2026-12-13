@@ -93,8 +93,8 @@ Automated status is deliberately compact. The current matrix contains 220
 
 Detailed coverage evidence is kept in
 [automated-verification-evidence.md](automated-verification-evidence.md).
-Physical status is deliberately compact. The current matrix contains 121 `Yes`,
-11 `Partial`, 6 `Pending fixture`, 87 `Skipped`, and 15 `Not required` rows. Every status
+Physical status is deliberately compact. The current matrix contains 122 `Yes`,
+10 `Partial`, 6 `Pending fixture`, 87 `Skipped`, and 15 `Not required` rows. Every status
 links directly to its detailed target and physical evidence in
 [physical-verification-evidence.md](physical-verification-evidence.md).
 
@@ -177,7 +177,7 @@ links directly to its detailed target and physical evidence in
 | [DIAG-019](https://github.com/f355/esp32_cnc_spec/blob/main/13-diagnostic-output.md#diag-019) SoftAP diagnostics | Diagnostic selection and target rendering | Yes | [Skipped](physical-verification-evidence.md#phys-058b) |
 | [APQ-001](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#apq-001)--[APQ-003](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#apq-003), [DIAG-019](https://github.com/f355/esp32_cnc_spec/blob/main/13-diagnostic-output.md#diag-019) host Wi-Fi parameter queries | Shared portable query formatter plus ESP-IDF station/AP value adapter | Yes | [Yes](physical-verification-evidence.md#phys-059) |
 | [NET-006](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#net-006) global socket capacity | Shared target socket budget | Yes | [Skipped](physical-verification-evidence.md#phys-060) |
-| [NET-007](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#net-007) default hostname | Target startup configuration | Yes | [Partial](physical-verification-evidence.md#phys-060a) |
+| [NET-007](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#net-007) default hostname | Target startup configuration | Yes | [Yes](physical-verification-evidence.md#phys-060a) |
 | [NET-010](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#net-010)--[NET-017](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#net-017) saved credentials and automatic retry | Application policy plus ESP-IDF `AutomaticConnectionAdapter` | Yes | [Skipped](physical-verification-evidence.md#phys-061) |
 | PROJ-NET-DIAG-001 Wi-Fi diagnostics | Portable JSON formatter, ESP-IDF live station snapshot, boot-lifetime atomic event counters, reset reason, and bounded persistent event log | Yes | [Yes](physical-verification-evidence.md#phys-062) |
 | [NET-020](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#net-020)--[NET-026](https://github.com/f355/esp32_cnc_spec/blob/main/07-connectivity.md#net-026) manual station lifecycle | Application implementation with ESP-IDF station/event adapters | Yes | [Skipped](physical-verification-evidence.md#phys-063) |

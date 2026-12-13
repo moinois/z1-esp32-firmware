@@ -16,7 +16,7 @@ endurance characterization are classified separately in
 
 | Actionability | Rows |
 |---|---:|
-| Existing physical evidence with a firmware-relevant residual | 11 |
+| Existing physical evidence with a firmware-relevant residual | 10 |
 | No qualifying physical evidence yet | 6 |
 
 ## Current Z1 and ordinary host interaction
@@ -45,6 +45,5 @@ normal Wi-Fi, DHCP, access-point, or BLE observer in addition to the Z1.
 - [NET-004 startup AP channel selection](physical-verification-evidence.md#phys-055)
 - [APCFG-003--APCFG-004 saved SoftAP startup application](physical-verification-evidence.md#phys-057a)
 - [APCMD-001--APCMD-007 SoftAP commands](physical-verification-evidence.md#phys-058a)
-- [NET-007 default hostname](physical-verification-evidence.md#phys-060a)
 - [DIAG-044 BLUFI security diagnostics](physical-verification-evidence.md#phys-071a)
 - [BWF-040--BWF-042 product control and input subtypes](physical-verification-evidence.md#phys-074)

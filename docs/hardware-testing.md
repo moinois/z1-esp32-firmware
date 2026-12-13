@@ -270,6 +270,7 @@ are process-only and are rejected if placed in the file.
 |---|---|
 | `Z1_HIL_CONFIG` | Optional path to an alternative configuration file; process environment only |
 | `Z1_HIL_HOST` | Optional target hostname or address; otherwise UDP discovery is used |
+| `Z1_HIL_INTERFACE_HOSTNAME` | Declares that host DNS/DHCP observation is available for the exact normative station hostname `espressif` |
 | `Z1_HIL_TRANSPORT` | `auto` (default), `tcp`, or `usb` for transport-neutral framed-protocol tests |
 | `Z1_HIL_COMMUNITY_VERSION` | Optional `1` or `0` override when the installed build differs from `VERSION_COMMUNITY` |
 | `Z1_HIL_SERIAL` | Diagnostic serial device when a real COM fixture exists |
