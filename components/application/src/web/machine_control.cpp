@@ -1,0 +1,50 @@
+/** @file @brief Implements strict browser-control command construction. */
+#include "application/web/machine_control.hpp"
+
+#include "core/protocol/protocol_constants.hpp"
+
+#include <array>
+#include <string>
+
+namespace firmware::application {
+namespace {
+
+constexpr std::array<std::string_view, 4U> allowed_axes{"X", "Y", "Z", "A"};
+constexpr std::array<std::string_view, 5U> allowed_steps{
+    "0.01", "0.1", "1", "5", "10"};
+
+template <std::size_t Size>
+bool contains(const std::array<std::string_view, Size>& values,
+              std::string_view candidate) {
+    for (const auto value : values) {
+        if (value == candidate) return true;
+    }
+    return false;
+}
+
+core::Frame general_command(std::string_view command) {
+    return {core::protocol::general_command,
+            {command.begin(), command.end()}};
+}
+
+}  // namespace
+
+std::optional<core::Frame> make_machine_jog_frame(
+    std::string_view axis, std::int32_t direction, std::string_view step) {
+    if (!contains(allowed_axes, axis) ||
+        (direction != -1 && direction != 1) ||
+        !contains(allowed_steps, step)) {
+        return std::nullopt;
+    }
+    std::string command = "$J ";
+    command.append(axis);
+    if (direction < 0) command.push_back('-');
+    command.append(step);
+    return general_command(command);
+}
+
+core::Frame make_machine_emergency_stop_frame() {
+    return general_command("M112");
+}
+
+}  // namespace firmware::application

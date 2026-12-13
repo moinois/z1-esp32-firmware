@@ -26,11 +26,26 @@ ByteVector bytes(const std::string& value) {
 TEST_CASE(lpc_003_initial_status_contains_four_spaces_before_feed_rate) {
     ControllerSnapshots snapshots;
 
+    REQUIRE(!snapshots.latest_observed_status().has_value());
     const auto reply = snapshots.status_reply({});
 
     REQUIRE(reply.has_value());
     REQUIRE_EQ(reply->type, 0x81U);
     REQUIRE(text(reply->payload).find("|    F:0.0,3000.0,100.0|") != std::string::npos);
+}
+
+TEST_CASE(stat_001_latest_observed_status_is_non_consuming_and_source_backed) {
+    ControllerSnapshots snapshots;
+    snapshots.update_status(bytes("<Idle|MPos:1,2,3>"));
+
+    const auto first = snapshots.latest_observed_status();
+    const auto second = snapshots.latest_observed_status();
+
+    REQUIRE(first.has_value());
+    REQUIRE(second.has_value());
+    REQUIRE_EQ(text(*first), std::string("<Idle|MPos:1,2,3>"));
+    REQUIRE_EQ(text(*second), text(*first));
+    REQUIRE_EQ(snapshots.pending_status_count(), 1U);
 }
 
 TEST_CASE(stat_001_status_uses_519_while_text_snapshots_retain_528_bytes) {

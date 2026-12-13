@@ -11,8 +11,13 @@ const rawSave = document.querySelector('#save-raw');
 const settingsForm = document.querySelector('#settings-form');
 const rawSettings = document.querySelector('#raw-settings');
 const advancedMode = document.querySelector('#advanced-mode');
+const machineStateElement = document.querySelector('#machine-state');
+const machineConnection = document.querySelector('#machine-connection');
+const controlStatus = document.querySelector('#control-status');
+const jogButtons = [...document.querySelectorAll('.jog-button')];
 const api = Object.freeze({
   firmwareInfo: '/api/firmware/info',
+  machine: '/api/machine',
   configuration: '/api/config',
   configurationRaw: '/api/config/raw',
   settingsSchema: '/settings-schema.json',
@@ -27,8 +32,20 @@ let rawBaseline = null;
 let rawLineEnding = '\n';
 let activeSettingsView = 'table';
 let suggestionSequence = 0;
+let deviceIdentityDetails = [];
+let currentMachineState = 'Unavailable';
+let machineStatusRequestActive = false;
 
 const normalizeKey = key => key.trim().toUpperCase();
+
+/** Keeps the compact header summary synchronized with device and machine data. */
+function renderDeviceStatus() {
+  const details = [...deviceIdentityDetails];
+  if (currentMachineState) details.push(currentMachineState);
+  document.querySelector('#device-status').textContent = details.length
+    ? details.join(' · ')
+    : 'Device information unavailable';
+}
 
 /** Selects one management tab and keeps its ARIA state synchronized. */
 function selectTab(selected) {
@@ -481,10 +498,10 @@ async function loadDeviceDetails() {
   ]);
   const firmware = firmwareResult.status === 'fulfilled' ? firmwareResult.value : null;
   const wifi = wifiResult.status === 'fulfilled' ? wifiResult.value : null;
-  const details = [];
-  if (firmware) details.push(`Firmware ${firmware.version}`);
-  if (wifi) details.push(wifi.ipv4_address || 'no network address');
-  document.querySelector('#device-status').textContent = details.length ? details.join(' · ') : 'Device information unavailable';
+  deviceIdentityDetails = [];
+  if (firmware) deviceIdentityDetails.push(`Firmware ${firmware.version}`);
+  if (wifi) deviceIdentityDetails.push(wifi.ipv4_address || 'no network address');
+  renderDeviceStatus();
   const diagnostics = document.querySelector('#wifi');
   diagnostics.replaceChildren();
   const records = wifi
@@ -495,6 +512,53 @@ async function loadDeviceDetails() {
     const term = document.createElement('dt'); term.textContent = label;
     const detail = document.createElement('dd'); detail.textContent = value;
     group.append(term, detail); diagnostics.append(group);
+  }
+}
+
+/** Applies one server-authoritative controller state to both control surfaces. */
+function applyMachineStatus(machine) {
+  const connected = machine?.connected === true;
+  const state = connected && typeof machine.state === 'string' ? machine.state : 'Unavailable';
+  const stateToken = state.trim().toLowerCase().split(/[^a-z0-9]+/, 1)[0] || 'unknown';
+  currentMachineState = state;
+  machineStateElement.textContent = state;
+  machineStateElement.dataset.state = stateToken;
+  machineConnection.textContent = connected ? 'Controller connected' : 'Waiting for controller status';
+  const jogAvailable = connected && machine.jog_available === true;
+  jogButtons.forEach(button => { button.disabled = !jogAvailable; });
+  renderDeviceStatus();
+}
+
+/** Polls the non-consuming controller snapshot without overlapping requests. */
+async function loadMachineStatus() {
+  if (machineStatusRequestActive) return;
+  machineStatusRequestActive = true;
+  try {
+    applyMachineStatus(await json(api.machine));
+  } catch {
+    applyMachineStatus({connected: false, state: 'Unavailable', jog_available: false});
+  } finally {
+    machineStatusRequestActive = false;
+  }
+}
+
+/** Sends one bounded control request and reports controller admission failures. */
+async function sendMachineControl(request, pendingMessage, acceptedMessage) {
+  controlStatus.textContent = pendingMessage;
+  jogButtons.forEach(button => { button.disabled = true; });
+  try {
+    const response = await fetch(api.machine, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(request),
+    });
+    const body = await response.text();
+    if (!response.ok) throw new Error(body || `HTTP ${response.status}`);
+    controlStatus.textContent = acceptedMessage;
+  } catch (error) {
+    controlStatus.textContent = `Command rejected: ${error.message}`;
+  } finally {
+    await loadMachineStatus();
   }
 }
 
@@ -604,8 +668,30 @@ async function load() {
       rawSummary.textContent = `Could not load config.txt: ${error.message}`;
     }),
     loadDeviceDetails(),
+    loadMachineStatus(),
   ]);
 }
+
+jogButtons.forEach(button => {
+  button.addEventListener('click', () => {
+    const step = document.querySelector('#jog-step').value;
+    const axis = button.dataset.axis;
+    const direction = Number(button.dataset.direction);
+    sendMachineControl(
+      {action: 'jog', axis, direction, step},
+      `Jogging ${axis}${direction > 0 ? '+' : '−'} by ${step}…`,
+      `Jog ${axis}${direction > 0 ? '+' : '−'} accepted`,
+    );
+  });
+});
+
+document.querySelector('#emergency-stop').addEventListener('click', () => {
+  sendMachineControl(
+    {action: 'emergency-stop'},
+    'Sending emergency stop…',
+    'Emergency stop accepted',
+  );
+});
 
 document.querySelector('#table-view-button').addEventListener('click', () => switchSettingsView('table'));
 document.querySelector('#raw-view-button').addEventListener('click', () => switchSettingsView('raw'));
@@ -663,10 +749,26 @@ function upload(form) {
     if (!event.lengthComputable) return;
     progress.value = Math.round((event.loaded / event.total) * 100);
   };
-  request.onload = () => {
+  request.onload = async () => {
     if (request.status >= 200 && request.status < 300) {
       progress.value = 100;
       message.textContent = `${kind} installed. Waiting for the ESP32 to restart…`;
+      await new Promise(resolve => window.setTimeout(resolve, 2500));
+      for (let attempt = 0; attempt < 60; attempt += 1) {
+        try {
+          const response = await fetch(`${api.firmwareInfo}?restart=${Date.now()}`, {cache: 'no-store'});
+          if (response.ok) {
+            message.textContent = `${kind} installed. Reconnected; reloading…`;
+            window.location.reload();
+            return;
+          }
+        } catch {
+          // A refused request is expected while the ESP32 is restarting.
+        }
+        await new Promise(resolve => window.setTimeout(resolve, 1000));
+      }
+      button.disabled = false;
+      message.textContent = `${kind} installed, but automatic reconnection timed out. Reload this page manually.`;
       return;
     }
     button.disabled = false;
@@ -691,3 +793,4 @@ document.querySelectorAll('.update-card').forEach(form => {
 });
 
 load();
+window.setInterval(loadMachineStatus, 1000);

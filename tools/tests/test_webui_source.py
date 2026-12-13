@@ -38,16 +38,48 @@ class WebUiSourceTests(unittest.TestCase):
         cls.document.feed(cls.html)
         cls.document.close()
 
-    def test_settings_and_update_tabs_have_linked_panels(self) -> None:
+    def test_control_settings_and_update_tabs_have_linked_panels(self) -> None:
+        control_tab = self.document.with_attribute("id", "control-tab")[0]
         settings_tab = self.document.with_attribute("id", "settings-tab")[0]
         updates_tab = self.document.with_attribute("id", "updates-tab")[0]
+        self.assertEqual(control_tab["aria-controls"], "control-panel")
+        self.assertEqual(control_tab["aria-selected"], "true")
         self.assertEqual(settings_tab["aria-controls"], "settings-panel")
-        self.assertEqual(settings_tab["aria-selected"], "true")
+        self.assertEqual(settings_tab["aria-selected"], "false")
         self.assertEqual(updates_tab["aria-controls"], "updates-panel")
         self.assertEqual(updates_tab["aria-selected"], "false")
+        self.assertTrue(self.document.with_attribute("id", "control-panel"))
         self.assertTrue(self.document.with_attribute("id", "settings-panel"))
         self.assertTrue(self.document.with_attribute("id", "updates-panel"))
         self.assertIn("selectTab", self.javascript)
+
+    def test_control_panel_has_bounded_jog_state_and_emergency_controls(self) -> None:
+        jog_buttons = [
+            attributes
+            for tag, attributes in self.document.elements
+            if tag == "button" and "jog-button" in (attributes.get("class") or "")
+        ]
+        self.assertEqual(len(jog_buttons), 8)
+        self.assertEqual(
+            [button["data-axis"] for button in jog_buttons],
+            ["Y", "X", "X", "Y", "Z", "Z", "A", "A"],
+        )
+        self.assertTrue(self.document.with_attribute("id", "jog-step"))
+        option_values = [
+            attributes.get("value")
+            for tag, attributes in self.document.elements
+            if tag == "option"
+        ]
+        self.assertEqual(option_values, ["0.01", "0.1", "1", "5", "10"])
+        emergency = self.document.with_attribute("id", "emergency-stop")[0]
+        self.assertIn("emergency-stop", emergency["class"])
+        self.assertTrue(self.document.with_attribute("id", "machine-state"))
+        self.assertIn("machine: '/api/machine'", self.javascript)
+        self.assertIn("window.setInterval(loadMachineStatus, 1000)", self.javascript)
+        self.assertIn("machine.jog_available === true", self.javascript)
+        self.assertIn("{action: 'emergency-stop'}", self.javascript)
+        self.assertIn("{action: 'jog', axis, direction, step}", self.javascript)
+        self.assertIn("details.push(currentMachineState)", self.javascript)
 
     def test_configuration_fields_match_persisted_parser_limits(self) -> None:
         key = self.document.with_attribute("class", "key")[0]
@@ -254,6 +286,9 @@ class WebUiSourceTests(unittest.TestCase):
         self.assertEqual(endpoints, {"/update": "firmware", "/updateffs": "spiffs"})
         self.assertIn("XMLHttpRequest", self.javascript)
         self.assertIn("window.confirm", self.javascript)
+        self.assertIn("{cache: 'no-store'}", self.javascript)
+        self.assertIn("window.location.reload()", self.javascript)
+        self.assertIn("automatic reconnection timed out", self.javascript)
 
 
 if __name__ == "__main__":

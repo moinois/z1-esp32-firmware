@@ -36,6 +36,10 @@ public:
     /// Creates the mainboard version response with optional controller and community markers.
     core::Frame version_reply(bool community_version = false) const;
 
+    /** Returns the newest controller-origin status without consuming pending
+     *  host notifications, or no value before the first real status frame. */
+    std::optional<core::ByteVector> latest_observed_status() const;
+
     /// Exposes retained sizes for capacity tests and diagnostic reporting.
     std::size_t latest_status_size() const;
     std::size_t diagnostic_size() const;
@@ -48,6 +52,7 @@ private:
                                     core::BytesView payload);
 
     core::ByteVector latest_status_;
+    bool status_observed_ = false;
     std::deque<core::ByteVector> pending_statuses_;
     mutable std::mutex status_mutex_;
     core::ByteVector diagnostic_;

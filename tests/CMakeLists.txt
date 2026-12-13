@@ -96,6 +96,7 @@ add_executable(
     web/test_web_config.cpp
     web/test_web_static.cpp
     web/test_http_policy.cpp
+    web/test_machine_control.cpp
     web/test_json_input.cpp
     camera/test_camera_resolution_endpoint.cpp
     web/test_multipart_policy.cpp

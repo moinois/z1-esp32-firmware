@@ -14,10 +14,61 @@
       <p id="device-status" class="status">Connecting…</p>
     </header>
     <nav class="tabs" role="tablist" aria-label="Device management">
-      <button id="settings-tab" type="button" role="tab" aria-selected="true" aria-controls="settings-panel">Settings</button>
+      <button id="control-tab" type="button" role="tab" aria-selected="true" aria-controls="control-panel">Control</button>
+      <button id="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="settings-panel" tabindex="-1">Settings</button>
       <button id="updates-tab" type="button" role="tab" aria-selected="false" aria-controls="updates-panel" tabindex="-1">Firmware &amp; Web UI</button>
     </nav>
-    <div id="settings-panel" role="tabpanel" aria-labelledby="settings-tab">
+    <div id="control-panel" role="tabpanel" aria-labelledby="control-tab">
+      <section aria-labelledby="control-title">
+        <div class="control-heading">
+          <div>
+            <p class="eyebrow">MACHINE CONTROL</p>
+            <h2 id="control-title">Control</h2>
+            <p class="section-description">Move one axis by the selected step while the machine is idle. The A-axis uses degrees; X, Y, and Z use millimetres.</p>
+          </div>
+          <div class="machine-state-card" aria-live="polite">
+            <span class="machine-state-label">State</span>
+            <strong id="machine-state" class="machine-state" data-state="unknown">Connecting…</strong>
+            <span id="machine-connection">Waiting for controller status</span>
+          </div>
+        </div>
+        <div class="control-layout">
+          <div class="xy-pad" aria-label="X and Y axis jog controls">
+            <button type="button" class="jog-button y-positive" data-axis="Y" data-direction="1" aria-label="Jog Y positive">Y+</button>
+            <button type="button" class="jog-button x-negative" data-axis="X" data-direction="-1" aria-label="Jog X negative">X−</button>
+            <label class="jog-step">Step
+              <select id="jog-step" aria-label="Jog step length">
+                <option value="0.01">0.01</option>
+                <option value="0.1">0.1</option>
+                <option value="1" selected>1</option>
+                <option value="5">5</option>
+                <option value="10">10</option>
+              </select>
+              <span>XYZ mm · A°</span>
+            </label>
+            <button type="button" class="jog-button x-positive" data-axis="X" data-direction="1" aria-label="Jog X positive">X+</button>
+            <button type="button" class="jog-button y-negative" data-axis="Y" data-direction="-1" aria-label="Jog Y negative">Y−</button>
+          </div>
+          <div class="axis-stack" aria-label="Z axis jog controls">
+            <span>Z axis</span>
+            <button type="button" class="jog-button" data-axis="Z" data-direction="1">Z+</button>
+            <button type="button" class="jog-button" data-axis="Z" data-direction="-1">Z−</button>
+          </div>
+          <div class="axis-stack" aria-label="A axis jog controls">
+            <span>A axis</span>
+            <button type="button" class="jog-button" data-axis="A" data-direction="1">A+</button>
+            <button type="button" class="jog-button" data-axis="A" data-direction="-1">A−</button>
+          </div>
+          <button id="emergency-stop" type="button" class="emergency-stop" aria-label="Emergency stop">
+            <span>Emergency</span>
+            <strong>STOP</strong>
+          </button>
+        </div>
+        <p class="control-safety">Jog controls are enabled only after the ESP32 has received an <strong>Idle</strong> state from the controller. Emergency stop remains available independently.</p>
+        <p id="control-status" class="control-status" role="status"></p>
+      </section>
+    </div>
+    <div id="settings-panel" role="tabpanel" aria-labelledby="settings-tab" hidden>
       <section aria-labelledby="settings-title">
       <div class="section-heading">
         <div>

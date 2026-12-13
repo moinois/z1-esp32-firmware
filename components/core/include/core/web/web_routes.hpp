@@ -11,6 +11,7 @@ enum class HttpRoute {
     camera_resolution,
     firmware_info,
     wifi_diagnostics,
+    machine,
     configuration,
     configuration_raw,
     gcodes_collection,

@@ -65,6 +65,7 @@ void ControllerSnapshots::update_status(core::BytesView payload) {
     }
     const std::lock_guard<std::mutex> lock(status_mutex_);
     latest_status_ = bounded_status_copy(payload);
+    status_observed_ = true;
     if (pending_statuses_.size() == maximum_pending_statuses) {
         pending_statuses_.pop_front();
     }
@@ -148,6 +149,12 @@ core::Frame ControllerSnapshots::version_reply(bool community_version) const {
     }
     payload.push_back('\n');
     return {core::protocol::text_response, std::move(payload)};
+}
+
+std::optional<core::ByteVector> ControllerSnapshots::latest_observed_status() const {
+    const std::lock_guard<std::mutex> lock(status_mutex_);
+    if (!status_observed_) return std::nullopt;
+    return latest_status_;
 }
 
 std::size_t ControllerSnapshots::latest_status_size() const {

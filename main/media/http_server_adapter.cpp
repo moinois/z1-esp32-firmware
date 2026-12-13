@@ -4,6 +4,8 @@
 #include "z1_firmware_version_config.hpp"
 
 #include "usb_device_adapter.hpp"
+#include "controller_command_loop.hpp"
+#include "runtime_status_adapter.hpp"
 
 #include "esp_err.h"
 #include "esp_http_server.h"
@@ -18,6 +20,7 @@
 #include "freertos/task.h"
 
 #include "application/web/web_config.hpp"
+#include "application/web/machine_control.hpp"
 #include "application/web/static_file_server.hpp"
 #include "application/playback/preview_socket_input.hpp"
 #include "core/web/web_static.hpp"
@@ -41,6 +44,7 @@
 #include "core/web/multipart_extractor.hpp"
 #include "core/web/multipart_policy.hpp"
 #include "core/connectivity/wifi_statistics.hpp"
+#include "core/network/discovery_policy.hpp"
 #include "core/configuration/configuration_syntax.hpp"
 #include "application/update/direct_application_update.hpp"
 #include "application/update/direct_web_volume_update.hpp"
@@ -63,6 +67,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace firmware::target {
@@ -73,6 +78,7 @@ constexpr std::size_t maximum_configuration_request_size = 1024U;
 constexpr std::size_t maximum_raw_configuration_request_size = 64U * 1024U;
 constexpr std::size_t maximum_configuration_key_size = 63U;
 constexpr std::size_t maximum_configuration_value_size = 255U;
+constexpr std::size_t maximum_machine_control_request_size = 192U;
 constexpr std::uint32_t live_stream_task_stack_size = 4096U;
 constexpr UBaseType_t live_stream_task_priority = 4U;
 constexpr std::uint32_t live_arbiter_task_stack_size = 4096U;
@@ -775,6 +781,138 @@ esp_err_t wifi_diagnostics_handler(httpd_req_t* request) {
     return httpd_resp_send(request, payload.data(), payload.size());
 }
 
+// Returns the first real controller state without exposing the synthetic host fallback.
+std::pair<bool, std::string> observed_machine_state() {
+    const auto status = shared_controller_snapshots().latest_observed_status();
+    if (!status.has_value()) return {false, "Unavailable"};
+    const std::string_view text(
+        reinterpret_cast<const char*>(status->data()), status->size());
+    return {true, firmware::core::discovery_machine_state(text)};
+}
+
+// Sends controller availability and the newest retained machine state.
+esp_err_t machine_get_handler(httpd_req_t* request) {
+    const auto [connected, state] = observed_machine_state();
+    cJSON* root = cJSON_CreateObject();
+    if (root == nullptr ||
+        cJSON_AddBoolToObject(root, "connected", connected) == nullptr ||
+        cJSON_AddStringToObject(root, "state", state.c_str()) == nullptr ||
+        cJSON_AddBoolToObject(root, "jog_available",
+                              connected && state == "Idle") == nullptr) {
+        cJSON_Delete(root);
+        httpd_resp_set_status(request, "500 Internal Server Error");
+        return httpd_resp_sendstr(request, "Machine status allocation failed");
+    }
+    char* rendered = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    if (rendered == nullptr) {
+        httpd_resp_set_status(request, "500 Internal Server Error");
+        return httpd_resp_sendstr(request, "Machine status allocation failed");
+    }
+    httpd_resp_set_type(request, "application/json");
+    const esp_err_t result = httpd_resp_sendstr(request, rendered);
+    cJSON_free(rendered);
+    return result;
+}
+
+// Requiring application/json makes cross-origin simple-request forms unusable.
+bool machine_request_is_json(httpd_req_t* request) {
+    char value[64]{};
+    if (httpd_req_get_hdr_value_str(request, "Content-Type", value,
+                                    sizeof(value)) != ESP_OK) {
+        return false;
+    }
+    constexpr std::string_view expected = "application/json";
+    const std::string_view actual(value);
+    return actual == expected ||
+           (actual.size() > expected.size() &&
+            actual.substr(0U, expected.size()) == expected &&
+            actual[expected.size()] == ';');
+}
+
+// Accepts only schema-bounded point jogs and the source-grounded M112 stop.
+esp_err_t machine_post_handler(httpd_req_t* request) {
+    if (!machine_request_is_json(request)) {
+        httpd_resp_set_status(request, "415 Unsupported Media Type");
+        return httpd_resp_sendstr(request, "Machine control requires application/json");
+    }
+    if (request->content_len <= 0 ||
+        request->content_len >
+            static_cast<int>(maximum_machine_control_request_size)) {
+        httpd_resp_set_status(request, "413 Payload Too Large");
+        return httpd_resp_sendstr(request, "Machine control request is too large");
+    }
+    std::vector<char> body(static_cast<std::size_t>(request->content_len));
+    std::size_t received = 0U;
+    while (received < body.size()) {
+        const int count = httpd_req_recv(
+            request, body.data() + received, body.size() - received);
+        if (count <= 0) {
+            httpd_resp_set_status(request, "400 Bad Request");
+            return httpd_resp_sendstr(request, "Incomplete machine control request");
+        }
+        received += static_cast<std::size_t>(count);
+    }
+
+    cJSON* root = cJSON_ParseWithLength(body.data(), body.size());
+    cJSON* action = root == nullptr
+                        ? nullptr
+                        : cJSON_GetObjectItemCaseSensitive(root, "action");
+    if (!cJSON_IsString(action) || action->valuestring == nullptr) {
+        cJSON_Delete(root);
+        httpd_resp_set_status(request, "400 Bad Request");
+        return httpd_resp_sendstr(request, "Invalid machine control action");
+    }
+
+    std::optional<firmware::core::Frame> frame;
+    const std::string_view action_name(action->valuestring);
+    if (action_name == "emergency-stop") {
+        frame = firmware::application::make_machine_emergency_stop_frame();
+    } else if (action_name == "jog") {
+        cJSON* axis = cJSON_GetObjectItemCaseSensitive(root, "axis");
+        cJSON* direction = cJSON_GetObjectItemCaseSensitive(root, "direction");
+        cJSON* step = cJSON_GetObjectItemCaseSensitive(root, "step");
+        if (cJSON_IsString(axis) && axis->valuestring != nullptr &&
+            cJSON_IsNumber(direction) &&
+            direction->valuedouble == static_cast<double>(direction->valueint) &&
+            cJSON_IsString(step) &&
+            step->valuestring != nullptr) {
+            frame = firmware::application::make_machine_jog_frame(
+                axis->valuestring, direction->valueint, step->valuestring);
+        }
+        const auto [connected, state] = observed_machine_state();
+        if (!frame.has_value()) {
+            cJSON_Delete(root);
+            httpd_resp_set_status(request, "400 Bad Request");
+            return httpd_resp_sendstr(request, "Invalid jog axis, direction, or step");
+        }
+        if (!connected || state != "Idle") {
+            cJSON_Delete(root);
+            httpd_resp_set_status(request, "409 Conflict");
+            return httpd_resp_sendstr(request, "Jog requires an observed Idle state");
+        }
+        if (controller_firmware_transfer_active() ||
+            controller_configuration_transfer_active() ||
+            controller_factory_transfer_active()) {
+            cJSON_Delete(root);
+            httpd_resp_set_status(request, "409 Conflict");
+            return httpd_resp_sendstr(request, "Jog is unavailable during controller transfer");
+        }
+    } else {
+        cJSON_Delete(root);
+        httpd_resp_set_status(request, "400 Bad Request");
+        return httpd_resp_sendstr(request, "Unsupported machine control action");
+    }
+    cJSON_Delete(root);
+
+    if (!frame.has_value() || !enqueue_generated_controller_frame(*frame)) {
+        httpd_resp_set_status(request, "503 Service Unavailable");
+        return httpd_resp_sendstr(request, "Controller command queue unavailable");
+    }
+    httpd_resp_set_type(request, "application/json");
+    return httpd_resp_sendstr(request, "{\"status\":\"accepted\"}");
+}
+
 // Reports whether a configuration field is safe to serialize as one line.
 bool valid_configuration_field(std::string_view value, std::size_t maximum) {
     return !value.empty() && value.size() <= maximum &&
@@ -1317,6 +1455,18 @@ void register_main_handlers(httpd_handle_t handle) {
         .handler = wifi_diagnostics_handler,
         .user_ctx = nullptr,
     };
+    static const httpd_uri_t machine_get_uri{
+        .uri = "/api/machine",
+        .method = HTTP_GET,
+        .handler = machine_get_handler,
+        .user_ctx = nullptr,
+    };
+    static const httpd_uri_t machine_post_uri{
+        .uri = "/api/machine",
+        .method = HTTP_POST,
+        .handler = machine_post_handler,
+        .user_ctx = nullptr,
+    };
     static const httpd_uri_t configuration_get_uri{
         .uri = "/api/config",
         .method = HTTP_GET,
@@ -1361,6 +1511,8 @@ void register_main_handlers(httpd_handle_t handle) {
     };
     httpd_register_uri_handler(handle, &firmware_info_uri);
     httpd_register_uri_handler(handle, &wifi_diagnostics_uri);
+    httpd_register_uri_handler(handle, &machine_get_uri);
+    httpd_register_uri_handler(handle, &machine_post_uri);
     httpd_register_uri_handler(handle, &configuration_get_uri);
     httpd_register_uri_handler(handle, &configuration_post_uri);
     httpd_register_uri_handler(handle, &configuration_raw_get_uri);
