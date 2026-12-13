@@ -17,7 +17,10 @@ from tests.hardware.hil_ota import (
     multipart_upload,
     wait_for_protocol_service_restart,
 )
-from tests.hardware.hil_file_transfer import download_file, upload_file
+from tests.hardware.hil_file_transfer import (
+    download_file,
+    temporary_file_replacement,
+)
 from tests.hardware.hil_protocol import GENERAL_COMMAND
 
 BLUFI_NAME_PREFIX = "MK_"
@@ -554,18 +557,12 @@ def test_blufi_custom_data_is_mirrored_to_physical_sd_log(protocol_client) -> No
             assert acknowledgement == b"\x00\x04\x00\x01\x00"
             await asyncio.sleep(0.2)
 
-    try:
-        upload_file(protocol_client, "/sd/serial.log", b"")
+    with temporary_file_replacement(protocol_client, "/sd/serial.log", b""):
         asyncio.run(send_custom_data())
         time.sleep(0.5)
         log = download_file(protocol_client, "/sd/serial.log", verify_md5=False)
         assert b"Recv custom data, len=5" in log
         assert b"01 ab 7f 00 55" in log
-    finally:
-        try:
-            protocol_client.exchange(GENERAL_COMMAND, b"rm /sd/serial.log", 4.0)
-        except Exception:
-            pass
 
 
 @pytest.mark.hardware

@@ -25,6 +25,7 @@ from tests.hardware.hil_file_transfer import (
     FILE_RETRY,
     FileTransferError,
     download_file,
+    temporary_file_replacement,
     upload_file,
 )
 from tools.wifi_provision_protocol import encode_frame
@@ -390,8 +391,7 @@ def test_serial_log_sentinel_mirrors_diagnostics(protocol_client, sd_fixture) ->
     """Enables the opt-in mirror and retrieves one generated SD diagnostic."""
 
     assert os.environ["Z1_ALLOW_MUTATION"] == "1"
-    try:
-        upload_file(protocol_client, "/sd/serial.log", b"")
+    with temporary_file_replacement(protocol_client, "/sd/serial.log", b""):
         protocol_client.exchange(
             GENERAL_COMMAND, b"md5sum /MISSING.BIN", timeout_seconds=5.0
         )
@@ -399,8 +399,6 @@ def test_serial_log_sentinel_mirrors_diagnostics(protocol_client, sd_fixture) ->
         log = download_file(protocol_client, "/sd/serial.log", verify_md5=False)
         assert b"SD access failed" in log
         assert b"MISSING.BIN" in log
-    finally:
-        _remove(protocol_client, "/sd/serial.log")
 
 
 @pytest.mark.hardware

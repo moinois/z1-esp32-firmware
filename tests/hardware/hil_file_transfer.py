@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import hashlib
-from typing import List, Protocol
+from typing import Iterator, List, Protocol
 
-from tests.hardware.hil_protocol import ReceivedFrame
+from tests.hardware.hil_protocol import GENERAL_COMMAND, ReceivedFrame
 
 FILE_COMMAND = 0xB0
 FILE_MD5 = 0xB1
@@ -15,6 +16,8 @@ FILE_COMPLETE = 0xB4
 FILE_CANCEL = 0xB5
 FILE_RETRY = 0xB6
 FILE_SUCCESS = 0x90
+OPERATION_SUCCESS = 0x84
+OPERATION_FAILURE = 0x85
 
 
 class FileTransferClient(Protocol):
@@ -45,6 +48,52 @@ class FileTransferClient(Protocol):
 
 class FileTransferError(RuntimeError):
     """Reports an invalid or rejected target transfer response."""
+
+
+@contextmanager
+def temporary_file_replacement(
+    client: FileTransferClient,
+    path: str,
+    replacement: bytes,
+) -> Iterator[None]:
+    """Replaces one target file temporarily and restores its prior state.
+
+    Existing bytes are restored after the test body. If the file did not
+    exist, the temporary file is removed instead. Any other download failure
+    aborts before mutation so a target-side access problem cannot be mistaken
+    for an absent file.
+    """
+
+    missing_error = f"Error: failed to open file [{path}]!"
+    existed = True
+    try:
+        previous = download_file(client, path, verify_md5=False)
+    except FileTransferError as error:
+        if str(error) != missing_error:
+            raise
+        existed = False
+        previous = b""
+
+    try:
+        upload_file(client, path, replacement)
+        yield
+    finally:
+        if existed:
+            upload_file(client, path, previous)
+        else:
+            responses = client.exchange(
+                GENERAL_COMMAND, f"rm {path}".encode("utf-8"), 5.0
+            )
+            succeeded = any(
+                response.frame_type == OPERATION_SUCCESS for response in responses
+            )
+            failed = any(
+                response.frame_type == OPERATION_FAILURE for response in responses
+            )
+            if not succeeded or failed:
+                raise FileTransferError(
+                    f"failed to remove temporary replacement [{path}]"
+                )
 
 
 def _exchange_until(
