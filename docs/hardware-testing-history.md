@@ -1922,3 +1922,31 @@ The user additionally confirmed that jogging moved the physical machine again,
 and the client log recorded the corresponding jog commands. This is manual
 machine-behavior evidence for the restored end-to-end command path; the focused
 HIL run itself remained read-only and did not issue motion commands.
+
+## LPC query starvation after rejected firmware-transfer requests (2026-12-14)
+
+The first implementation of a transfer barrier in commit `8784bc7` treated
+every received C/D/E-family frame as an active transfer. A physical trace
+showed the LPC repeatedly requesting C1 and the ESP32 correctly replying C5
+because `/sd/lpc1768.bin` was absent. The barrier nevertheless remained set,
+so no subsequent A1 `?` or A2 `diagnose\n` query was emitted and the Web
+status remained unavailable. This was an ESP32 scheduling defect, not a
+protocol requirement: ROUTE-017 suppresses ordinary forwarding only while a
+transfer consumer is actually active, and LPC-001/LPC-002 require the
+independent periodic query schedules to continue otherwise.
+
+Commit `bc5796e` removed the speculative barrier and retained the source-grounded
+consumer-owned transfer suppression. Host CMake/CTest, the Python tooling
+suite, and the release target build passed. The corrected release image was
+installed through `/update`; the target reported the new boot identifier after
+the expected ESP32 restart.
+
+For physical recovery, the Shelly outlet was held off for 12 seconds and on
+for 20 seconds. The target then reported `connected:true`, completed its
+normal `Home` transition, and returned stable `Idle` status in five consecutive
+read-only `/api/machine` observations. The responses included live machine and
+work coordinates plus `coordinate_system:"G54"`. `/sd/lpc1768.bin` was absent,
+so no staged LPC update reset was involved. The temporary
+`/sd/uart-trace.enable` sentinel was removed after the observation. This is
+target-runtime and physical-machine recovery evidence; no motion command was
+issued by this validation.
