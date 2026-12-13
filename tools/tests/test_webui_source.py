@@ -51,6 +51,9 @@ class WebUiSourceTests(unittest.TestCase):
         self.assertTrue(self.document.with_attribute("id", "control-panel"))
         self.assertTrue(self.document.with_attribute("id", "settings-panel"))
         self.assertTrue(self.document.with_attribute("id", "updates-panel"))
+        self.assertRegex(
+            self.html, r'id="updates-tab"[^>]*>Maintenance</button>'
+        )
         self.assertIn("selectTab", self.javascript)
 
     def test_control_panel_has_bounded_jog_state_and_emergency_controls(self) -> None:
