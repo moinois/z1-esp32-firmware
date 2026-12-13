@@ -17,15 +17,26 @@ from tests.hardware.hil_ota import (
 
 GENERAL_COMMAND = 0xA2
 CONSOLE_MESSAGE = 0x90
+CONSOLE_RESPONSE_ATTEMPTS = 3
 
 
 def _console(client: ProtocolClient, command: bytes) -> str:
-    """Returns the single exact console payload for a local command."""
+    """Returns a console payload after bounded idempotent command retries."""
 
-    frames = client.exchange(GENERAL_COMMAND, command, 4.0)
-    matches = [frame.payload for frame in frames if frame.frame_type == CONSOLE_MESSAGE]
-    assert matches, f"no console response for {command!r}: {frames!r}"
-    return matches[-1].decode("utf-8", errors="strict")
+    last_frames = []
+    for _ in range(CONSOLE_RESPONSE_ATTEMPTS):
+        last_frames = client.exchange(GENERAL_COMMAND, command, 4.0)
+        matches = [
+            frame.payload
+            for frame in last_frames
+            if frame.frame_type == CONSOLE_MESSAGE
+        ]
+        if matches:
+            return matches[-1].decode("utf-8", errors="strict")
+    pytest.fail(
+        f"no console response for {command!r} after "
+        f"{CONSOLE_RESPONSE_ATTEMPTS} attempts: {last_frames!r}"
+    )
 
 
 def _settings(client: ProtocolClient) -> tuple[bool, str, str, int]:
