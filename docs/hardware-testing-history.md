@@ -1399,3 +1399,48 @@ documentation validator requires automated verification to be `Yes`, rejects
 empty, placeholder, or trivially short reasons, and verifies exact one-to-one
 coverage of every unresolved and skipped anchor. No target was powered or
 exercised for this classification-only audit.
+
+## Recording and retention fixture preparation (2026-12-13)
+
+Requirement-driven review of the remaining fixture backlog found that the
+production recording task always derived segment names from the hard-coded
+`/videos/session.avi` placeholder. This contradicted REC-003, which retains the
+resolved path only when streamed play actually starts. The target now retains
+that path under a mutex at the running transition and supplies a copy to the
+recording task; closing playback deliberately leaves the recording name source
+available for later controller-running segments. The same review found that
+the task assumed `/sd/videos` already existed. Segment admission now creates
+and validates its parent with mode `0777`; failure prevents the segment without
+clearing the recording request, as required by REC-005.
+
+The movement-free physical streamed-play fixture now reads runtime counters
+before and after comment-only playback for RUN-033 and RUN-034. A separate
+camera case enables recording only around a unique comment-only play file,
+waits for inactive segment closure, downloads the resulting source-named AVI,
+validates its complete header, JPEG padding, frame count, and `idx1` entries,
+proves both coordinate vectors unchanged, and removes every unique artifact.
+
+A mock-only retention case creates three timestamp-separated 112 KiB `.avi`
+files on the volatile FAT volume. It waits for the production 60-second
+retention task, requires only the oldest file to be removed after the volume
+crosses 65 percent, verifies that both newer files retain their exact bytes,
+and cleans up. This exercises the ESP-IDF FAT usage, directory/stat/unlink, and
+FreeRTOS scheduling boundary without filling the machine's physical SD card.
+
+The live ESP32-S3 target build passed with these production changes. A separate
+release build selected the normative HW-002 partition table and produced a
+`0x16a6c0`-byte application image for the `0x190000`-byte OTA slot, leaving
+`0x25940` bytes (9 percent) free. The Python tooling suite passed 102 tests plus
+11 subtests, the existing host CTest passed 1/1, and both new HIL modules passed
+Python compilation. Neither new HIL
+case has run on a target yet, so REC-003 through REC-010, the retention adapter,
+and RUN-033 through RUN-034 remain `Pending fixture`. Pure AVI formatting,
+retention decisions, and retention-service sequencing were reclassified as
+`Not required` for an additional physical step because their hardware boundary
+is represented separately. RUN-035 was split to `Skipped` because its remaining
+condition requires deterministic persistence-failure injection. HW-002 was
+reclassified from misleading development-layout HIL evidence to `Not required`:
+its exact release constants are statically verified, while OTA behavior remains
+covered separately. The resulting matrix has 8 `Pending fixture`, 87 `Skipped`,
+and 15 `Not required` rows. No target was powered, flashed, or exercised during
+this preparation.

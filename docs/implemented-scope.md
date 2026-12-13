@@ -193,10 +193,12 @@ The production capability inventory contains:
   releases the preview session when receive/send fails or the socket closes;
 - Camera adapter exposes bounded JPEG capture and current-dimension queries to
   the recording task without coupling storage to the sensor driver;
-- Recording file adapter writes finalized AVI buffers with short-write handling,
-  flush, `fsync`, and durable close through the mounted FAT/POSIX VFS;
-- Recording task composes request/play state, configured recording dimensions,
-  JPEG capture, tested AVI segment policy, and one-second FreeRTOS scheduling;
+- Recording file adapter creates and validates the recording parent with mode
+  `0777`, then writes finalized AVI buffers with short-write handling, flush,
+  `fsync`, and durable close through the mounted FAT/POSIX VFS;
+- Recording task retains the resolved path when streamed play actually starts,
+  then composes that source-derived name with request/play state, configured
+  dimensions, JPEG capture, tested AVI segment policy, and FreeRTOS scheduling;
 - static-file serving through replaceable file/response ports, exact 404
   behavior, MIME selection, 256-byte chunks, an EOF empty chunk, and the
   terminating empty chunk;

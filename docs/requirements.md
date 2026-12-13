@@ -82,7 +82,7 @@ host, target, and HIL evidence remains in the requirement rows below.
 | BLE and BLUFI | Implementation complete | Longer RF coexistence and provisioning endurance remain. |
 | Persistence and runtime | Implementation complete | Long-duration clock/counter accuracy and power-cycle endurance remain. |
 
-Automated status is deliberately compact. The current matrix contains 219
+Automated status is deliberately compact. The current matrix contains 220
 `Yes`, zero `Partial`, and zero `No` rows:
 
 - `Yes`: the row has the appropriate executable check for its boundary: a
@@ -93,8 +93,8 @@ Automated status is deliberately compact. The current matrix contains 219
 
 Detailed coverage evidence is kept in
 [automated-verification-evidence.md](automated-verification-evidence.md).
-Physical status is deliberately compact. The current matrix contains 112 `Yes`,
-19 `Partial`, 11 `Pending fixture`, 86 `Skipped`, and 11 `Not required` rows. Every status
+Physical status is deliberately compact. The current matrix contains 111 `Yes`,
+19 `Partial`, 8 `Pending fixture`, 87 `Skipped`, and 15 `Not required` rows. Every status
 links directly to its detailed target and physical evidence in
 [physical-verification-evidence.md](physical-verification-evidence.md).
 
@@ -292,12 +292,12 @@ links directly to its detailed target and physical evidence in
 | [PREV-001](https://github.com/f355/esp32_cnc_spec/blob/main/08-media-and-web.md#prev-001), [PREV-006](https://github.com/f355/esp32_cnc_spec/blob/main/08-media-and-web.md#prev-006) preview WebSocket input boundary | Application adapter over normalized request parser and ESP-IDF preview-open response | Yes | [Yes](physical-verification-evidence.md#phys-161) |
 | [WEB-003](https://github.com/f355/esp32_cnc_spec/blob/main/08-media-and-web.md#web-003), [WEB-008](https://github.com/f355/esp32_cnc_spec/blob/main/08-media-and-web.md#web-008) WebSocket route registration | ESP-IDF HTTP server adapter with configurable WebSocket support | Yes | [Skipped](physical-verification-evidence.md#phys-162) |
 | [PREV-001](https://github.com/f355/esp32_cnc_spec/blob/main/08-media-and-web.md#prev-001), [PREV-006](https://github.com/f355/esp32_cnc_spec/blob/main/08-media-and-web.md#prev-006) WebSocket frame receive adapter | ESP-IDF `httpd_ws_recv_frame` adapter over application input policy | Yes | [Yes](physical-verification-evidence.md#phys-163) |
-| [AVI-010](https://github.com/f355/esp32_cnc_spec/blob/main/08-media-and-web.md#avi-010)--[AVI-013](https://github.com/f355/esp32_cnc_spec/blob/main/08-media-and-web.md#avi-013) recorded AVI writer | Portable in-memory MJPEG AVI writer | Yes | [Pending fixture](physical-verification-evidence.md#phys-164) |
+| [AVI-010](https://github.com/f355/esp32_cnc_spec/blob/main/08-media-and-web.md#avi-010)--[AVI-013](https://github.com/f355/esp32_cnc_spec/blob/main/08-media-and-web.md#avi-013) recorded AVI writer | Portable in-memory MJPEG AVI writer | Yes | [Not required](physical-verification-evidence.md#phys-164) |
 | [REC-003](https://github.com/f355/esp32_cnc_spec/blob/main/08-media-and-web.md#rec-003)--[REC-010](https://github.com/f355/esp32_cnc_spec/blob/main/08-media-and-web.md#rec-010) recording segment policy | Application naming and interval policy plus target JPEG capture, finalized-AVI file, and FreeRTOS recording-task ports | Yes | [Pending fixture](physical-verification-evidence.md#phys-165) |
 | [REC-001](https://github.com/f355/esp32_cnc_spec/blob/main/08-media-and-web.md#rec-001) recording command policy | Application command policy over shared text recognition | Yes | [Yes](physical-verification-evidence.md#phys-166) |
 | [REC-002](https://github.com/f355/esp32_cnc_spec/blob/main/08-media-and-web.md#rec-002) recording eligibility policy | Application state policy over recording request, streamed play, and controller status | Yes | [Partial](physical-verification-evidence.md#phys-166a) |
-| [REC-020](https://github.com/f355/esp32_cnc_spec/blob/main/08-media-and-web.md#rec-020)--[REC-024](https://github.com/f355/esp32_cnc_spec/blob/main/08-media-and-web.md#rec-024) storage retention policy | Application retention evaluator over storage-directory port | Yes | [Pending fixture](physical-verification-evidence.md#phys-167) |
-| [REC-021](https://github.com/f355/esp32_cnc_spec/blob/main/08-media-and-web.md#rec-021)--[REC-024](https://github.com/f355/esp32_cnc_spec/blob/main/08-media-and-web.md#rec-024) storage retention service | Application service over replaceable usage/list/delete/persistence ports | Yes | [Pending fixture](physical-verification-evidence.md#phys-168) |
+| [REC-020](https://github.com/f355/esp32_cnc_spec/blob/main/08-media-and-web.md#rec-020)--[REC-024](https://github.com/f355/esp32_cnc_spec/blob/main/08-media-and-web.md#rec-024) storage retention policy | Application retention evaluator over storage-directory port | Yes | [Not required](physical-verification-evidence.md#phys-167) |
+| [REC-021](https://github.com/f355/esp32_cnc_spec/blob/main/08-media-and-web.md#rec-021)--[REC-024](https://github.com/f355/esp32_cnc_spec/blob/main/08-media-and-web.md#rec-024) storage retention service | Application service over replaceable usage/list/delete/persistence ports | Yes | [Not required](physical-verification-evidence.md#phys-168) |
 | [REC-021](https://github.com/f355/esp32_cnc_spec/blob/main/08-media-and-web.md#rec-021)--[REC-024](https://github.com/f355/esp32_cnc_spec/blob/main/08-media-and-web.md#rec-024) filesystem adapter | ESP-IDF POSIX directory/stat/unlink adapter and FAT usage provider | Yes | [Pending fixture](physical-verification-evidence.md#phys-169) |
 | [BOOT-010](https://github.com/f355/esp32_cnc_spec/blob/main/01-hardware-and-startup.md#boot-010)--[BOOT-013](https://github.com/f355/esp32_cnc_spec/blob/main/01-hardware-and-startup.md#boot-013) startup availability and retention | Target composition plus bounded portable command, UART-output, host-output, and per-family controller queues | Yes | [Skipped](physical-verification-evidence.md#phys-170) |
 | [HW-030](https://github.com/f355/esp32_cnc_spec/blob/main/01-hardware-and-startup.md#hw-030)--[HW-032](https://github.com/f355/esp32_cnc_spec/blob/main/01-hardware-and-startup.md#hw-032), [BOOT-013](https://github.com/f355/esp32_cnc_spec/blob/main/01-hardware-and-startup.md#boot-013)--[BOOT-014](https://github.com/f355/esp32_cnc_spec/blob/main/01-hardware-and-startup.md#boot-014) SD card adapter | ESP-IDF SDMMC slot-1 lifecycle adapter | Yes | [Skipped](physical-verification-evidence.md#phys-171) |
@@ -346,9 +346,10 @@ links directly to its detailed target and physical evidence in
 | DISC station event wiring | ESP-IDF `WlanEventAdapter` | Yes | [Skipped](physical-verification-evidence.md#phys-212) |
 | [REC-001](https://github.com/f355/esp32_cnc_spec/blob/main/08-media-and-web.md#rec-001)--[REC-002](https://github.com/f355/esp32_cnc_spec/blob/main/08-media-and-web.md#rec-002) recording request state | Target atomic state port shared by command and media tasks | Yes | [Partial](physical-verification-evidence.md#phys-213) |
 | [REC-002](https://github.com/f355/esp32_cnc_spec/blob/main/08-media-and-web.md#rec-002) recording condition policy | Portable application policy | Yes | [Partial](physical-verification-evidence.md#phys-214) |
-| [RUN-033](https://github.com/f355/esp32_cnc_spec/blob/main/10-runtime-and-can.md#run-033)--[RUN-035](https://github.com/f355/esp32_cnc_spec/blob/main/10-runtime-and-can.md#run-035) play-state bridge | Target runtime observer | Yes | [Pending fixture](physical-verification-evidence.md#phys-215) |
+| [RUN-033](https://github.com/f355/esp32_cnc_spec/blob/main/10-runtime-and-can.md#run-033)--[RUN-034](https://github.com/f355/esp32_cnc_spec/blob/main/10-runtime-and-can.md#run-034) play-state bridge | Target runtime observer | Yes | [Pending fixture](physical-verification-evidence.md#phys-215) |
+| [RUN-035](https://github.com/f355/esp32_cnc_spec/blob/main/10-runtime-and-can.md#run-035) play-state persistence failure | Target runtime observer and NVS runtime worker | Yes | [Skipped](physical-verification-evidence.md#phys-215a) |
 | [BOOT-001](https://github.com/f355/esp32_cnc_spec/blob/main/01-hardware-and-startup.md#boot-001)--[BOOT-003](https://github.com/f355/esp32_cnc_spec/blob/main/01-hardware-and-startup.md#boot-003) persistent-store recovery | ESP-IDF NVS composition root with build-gated boundary fault injection | Yes | [Yes](physical-verification-evidence.md#phys-216) |
-| [HW-002](https://github.com/f355/esp32_cnc_spec/blob/main/01-hardware-and-startup.md#hw-002) partition table | Target configuration | Yes | [Yes](physical-verification-evidence.md#phys-217) |
+| [HW-002](https://github.com/f355/esp32_cnc_spec/blob/main/01-hardware-and-startup.md#hw-002) partition table | Target configuration | Yes | [Not required](physical-verification-evidence.md#phys-217) |
 | [HW-001](https://github.com/f355/esp32_cnc_spec/blob/main/01-hardware-and-startup.md#hw-001) target, flash, and PSRAM | Target defaults | Yes | [Yes](physical-verification-evidence.md#phys-218) |
 | [HW-005](https://github.com/f355/esp32_cnc_spec/blob/main/01-hardware-and-startup.md#hw-005) boot and storage security state | Target security defaults and partition configuration | Yes | [Skipped](physical-verification-evidence.md#phys-218a) |
 | [HW-060](https://github.com/f355/esp32_cnc_spec/blob/main/01-hardware-and-startup.md#hw-060)--[HW-061](https://github.com/f355/esp32_cnc_spec/blob/main/01-hardware-and-startup.md#hw-061) GPIO heartbeat | Portable state/timing service plus ESP-IDF GPIO0/FreeRTOS adapter | Yes | [Skipped](physical-verification-evidence.md#phys-219) |

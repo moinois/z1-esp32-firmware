@@ -3,6 +3,7 @@
 
 #include "hardware_adapter_factory.hpp"
 #include "camera_hardware_adapter.hpp"
+#include "play_runtime_state.hpp"
 #include "recording_file_adapter.hpp"
 #include "recording_request_state.hpp"
 #include "runtime_play_observer.hpp"
@@ -13,7 +14,6 @@
 #include "application/camera/camera_settings.hpp"
 #include "application/web/recording_policy.hpp"
 #include "core/media/avi_writer.hpp"
-#include "core/filesystem/sd_user_path.hpp"
 
 #include <ctime>
 #include <cstdint>
@@ -23,8 +23,6 @@
 namespace firmware::target {
 namespace {
 
-const std::string recording_source_path =
-    firmware::core::physical_sd_path("/videos/session.avi");
 constexpr std::uint32_t recording_task_stack_size = 6144U;
 constexpr UBaseType_t recording_task_priority = 3U;
 
@@ -58,12 +56,19 @@ void recording_task(void*) {
         const bool active = firmware::application::recording_conditions_active(
             request.requested(), streamed_play_running(), controller_running());
         if (active && !writer.has_value()) {
-            camera.set_frame_dimensions(dimensions);
-            path = firmware::application::recording_segment_path(
-                recording_source_path, static_cast<std::int64_t>(std::time(nullptr)));
-            if (path.has_value()) {
+            const auto recording_source_path = retained_play_path_for_recording();
+            path = recording_source_path.has_value()
+                       ? firmware::application::recording_segment_path(
+                             *recording_source_path,
+                             static_cast<std::int64_t>(std::time(nullptr)))
+                       : std::nullopt;
+            if (path.has_value() &&
+                RecordingFileAdapter{}.prepare_segment(*path)) {
+                camera.set_frame_dimensions(dimensions);
                 writer.emplace(dimensions.width, dimensions.height);
                 state = {};
+            } else {
+                path.reset();
             }
         }
         bool capture_succeeded = false;

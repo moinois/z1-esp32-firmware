@@ -17,7 +17,7 @@ endurance characterization are classified separately in
 | Actionability | Rows |
 |---|---:|
 | Existing physical evidence with a firmware-relevant residual | 19 |
-| No qualifying physical evidence yet | 11 |
+| No qualifying physical evidence yet | 8 |
 
 ## Current Z1 and ordinary host interaction
 
@@ -42,13 +42,10 @@ gates.
 - [DIAG-030 aggregate header diagnostics](physical-verification-evidence.md#phys-131)
 - [DIAG-031 persisted update recovery diagnostics](physical-verification-evidence.md#phys-132)
 - [DIAG-042 missing aggregate diagnostics](physical-verification-evidence.md#phys-141)
-- [AVI-010--AVI-013 recorded AVI writer](physical-verification-evidence.md#phys-164)
 - [REC-003--REC-010 recording segment policy](physical-verification-evidence.md#phys-165)
-- [REC-020--REC-024 storage retention policy](physical-verification-evidence.md#phys-167)
-- [REC-021--REC-024 storage retention service](physical-verification-evidence.md#phys-168)
 - [REC-021--REC-024 filesystem adapter](physical-verification-evidence.md#phys-169)
 - [RUN-031 wall-clock first-boot bridge](physical-verification-evidence.md#phys-179)
-- [RUN-033--RUN-035 play-state bridge](physical-verification-evidence.md#phys-215)
+- [RUN-033--RUN-034 play-state bridge](physical-verification-evidence.md#phys-215)
 
 ## Ordinary external radio or network observation
 

@@ -48,6 +48,22 @@ def _remove(client, path: str) -> None:
         pass
 
 
+def _directory_names(client, path: str) -> set[str]:
+    """Returns visible names from one target directory listing."""
+
+    frames = client.exchange(
+        GENERAL_COMMAND, f"ls {path}".encode("ascii"), 5.0
+    )
+    listing = b"".join(
+        frame.payload for frame in frames if frame.frame_type == 0x83
+    )
+    return {
+        line.decode("ascii").removesuffix("/")
+        for line in listing.split(b"\r\n")
+        if line
+    }
+
+
 def _tcp_transfer_exchange(
     connection: socket.socket, frame_type: int, payload: bytes
 ):
@@ -567,3 +583,62 @@ def test_full_mock_volume_retries_and_recovers_after_cancel(
         # completion and deterministically releases any partial upload.
         protocol_client.exchange(FILE_CANCEL, b"", 4.0)
         _remove(protocol_client, path)
+
+
+@pytest.mark.hardware
+@pytest.mark.mutating
+@pytest.mark.timeout(100)
+@pytest.mark.sd
+@pytest.mark.requirement("REC-020")
+@pytest.mark.requirement("REC-021")
+@pytest.mark.requirement("REC-022")
+@pytest.mark.requirement("REC-024")
+def test_mock_retention_removes_oldest_video_after_periodic_usage_check(
+    protocol_client, sd_fixture, hil_evidence
+) -> None:
+    """Crosses 65 percent on volatile FAT and observes target retention."""
+
+    if os.getenv("Z1_HIL_MOCK_SD") != "1":
+        pytest.skip("retention capacity test is restricted to Z1_HIL_MOCK_SD=1")
+    assert os.environ["Z1_ALLOW_MUTATION"] == "1"
+    suffix = uuid.uuid4().hex[:5].upper()
+    names = [f"R{suffix}{index}.avi" for index in range(3)]
+    paths = [f"/sd/videos/{name}" for name in names]
+    contents = [
+        bytes((offset * (index + 7) + index) & 0xFF for offset in range(112 * 1024))
+        for index in range(3)
+    ]
+    try:
+        directory = protocol_client.exchange(
+            GENERAL_COMMAND, b"mkdir /sd/videos", 5.0
+        )
+        assert b"could not create" not in _payload(directory).lower(), directory
+        for index, (path, content) in enumerate(zip(paths, contents)):
+            upload_file(protocol_client, path, content, block_size=8192)
+            assert download_file(protocol_client, path) == content
+            if index < len(paths) - 1:
+                # FAT modification timestamps have a two-second resolution.
+                time.sleep(2.1)
+
+        assert set(names).issubset(_directory_names(protocol_client, "/sd/videos"))
+        deadline = time.monotonic() + 70.0
+        observed = _directory_names(protocol_client, "/sd/videos")
+        while names[0] in observed and time.monotonic() < deadline:
+            time.sleep(1.0)
+            observed = _directory_names(protocol_client, "/sd/videos")
+
+        assert names[0] not in observed, observed
+        assert names[1] in observed and names[2] in observed, observed
+        assert download_file(protocol_client, paths[1]) == contents[1]
+        assert download_file(protocol_client, paths[2]) == contents[2]
+        hil_evidence(
+            {
+                "operation": "mock-fat-periodic-retention",
+                "candidate_bytes": [len(content) for content in contents],
+                "oldest_removed": names[0],
+                "retained_newer": names[1:],
+            }
+        )
+    finally:
+        for path in paths:
+            _remove(protocol_client, path)

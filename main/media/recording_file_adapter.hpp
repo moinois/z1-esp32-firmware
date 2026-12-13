@@ -10,6 +10,8 @@ namespace firmware::target {
 /// Writes one complete finalized recording segment to the mounted SD volume.
 class RecordingFileAdapter {
 public:
+    /// Creates and validates the recording parent directory with mode 0777.
+    bool prepare_segment(std::string_view path) const;
     /// Performs bounded short-write handling, flush, and durable close.
     bool write_segment(std::string_view path, firmware::core::BytesView data) const;
 };

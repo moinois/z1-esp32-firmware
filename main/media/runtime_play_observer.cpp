@@ -1,6 +1,7 @@
 /** @file @brief Implements play-state forwarding without coupling controllers to NVS. */
 #include "runtime_play_observer.hpp"
 
+#include "play_runtime_state.hpp"
 #include "runtime_counter_task.hpp"
 
 #include <atomic>
@@ -13,6 +14,9 @@ std::atomic_bool controller_is_running{false};
 
 void RuntimePlayObserver::play_state_changed(
     bool running, unsigned long long monotonic_milliseconds) const {
+    if (running) {
+        retain_active_play_path_for_recording();
+    }
     play_running.store(running, std::memory_order_release);
     notify_runtime_play_state(running, monotonic_milliseconds);
 }
