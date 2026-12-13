@@ -387,7 +387,8 @@ function effectiveSettings(records) {
 /** Renders the last loaded structured records without making a network request. */
 function renderTable() {
   settings.replaceChildren();
-  const records = effectiveSettings(configurationRecords);
+  const effectiveRecords = effectiveSettings(configurationRecords);
+  const records = effectiveRecords.filter(record => definitionFor(record.key)?.visible !== false);
   const storedInterval = records.find(record => normalizeKey(record.key) === '*MAINBOARD.TIME_INTERVAL_FRAMES');
   const intervalSeconds = Math.max(1, Number(storedInterval?.value) / 1000 || 1);
   const ordered = [...records].sort((left, right) => {

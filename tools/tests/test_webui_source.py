@@ -91,7 +91,7 @@ class WebUiSourceTests(unittest.TestCase):
         )
 
     def test_settings_schema_defines_user_labels_types_and_constraints(self) -> None:
-        self.assertEqual(self.schema["version"], 3)
+        self.assertEqual(self.schema["version"], 4)
         self.assertEqual(len(self.schema["settings"]), 81)
         allowed_types = {"boolean", "integer", "float", "string"}
         internal_terms = {"mainboard", "controller", "esp32-local", "motion controller"}
@@ -163,6 +163,14 @@ class WebUiSourceTests(unittest.TestCase):
         self.assertEqual(
             long_press["options"][-1]["label"], "initiate a tool change"
         )
+
+    def test_schema_can_hide_legacy_metadata_from_the_table(self) -> None:
+        self.assertFalse(self.schema["settings"]["USER_SETTING_START"]["visible"])
+        self.assertFalse(self.schema["settings"]["SD_OK"]["visible"])
+        self.assertIn(
+            "definitionFor(record.key)?.visible !== false", self.javascript
+        )
+        self.assertIn("configurationRaw: '/api/config/raw'", self.javascript)
 
     def test_schema_preserves_config_sections_and_advanced_boundary(self) -> None:
         sections = self.schema["sections"]

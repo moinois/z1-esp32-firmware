@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "groups": {
     "camera": {
       "label": "Camera Settings",
@@ -206,6 +206,7 @@
       "label": "User settings enabled",
       "description": "Marks the start of the user-adjustable configuration section.",
       "group": "other",
+      "visible": false,
       "type": "boolean",
       "options": [
         {"value": "true", "label": "Enabled"},
@@ -216,6 +217,7 @@
       "label": "SD card configuration ready",
       "description": "Legacy flag indicating that the SD-card configuration is available.",
       "group": "other",
+      "visible": false,
       "type": "boolean",
       "options": [
         {"value": "true", "label": "Ready"},
