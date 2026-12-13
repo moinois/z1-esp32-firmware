@@ -15,17 +15,33 @@ code { color:#b8eee5; }
 .tabs button { flex:1; color:#9eb0b5; background:transparent; }
 .tabs button[aria-selected="true"] { color:#07110f; background:#65d6c4; }
 section { padding:24px; border:1px solid #26343a; border-radius:18px; background:rgba(15,22,26,.88); box-shadow:0 22px 60px rgba(0,0,0,.26); margin-bottom:20px; }
-.section-heading,.heading-actions,.actions,.setting-row { display:flex; align-items:end; gap:14px; }
+.section-heading,.heading-actions,.actions { display:flex; align-items:end; gap:14px; }
 .section-heading { justify-content:space-between; align-items:center; }
 .heading-actions { flex-shrink:0; }
 .settings-summary { margin:22px 0 8px; font-size:.9rem; }
-.setting-row { position:relative; padding:28px 0 14px; border-top:1px solid #243138; }
-.setting-kind { position:absolute; top:8px; color:#829399; font-size:.65rem; font-weight:800; letter-spacing:.12em; text-transform:uppercase; }
-.setting-kind.new { color:#65d6c4; }
+.settings-table-wrap { overflow:hidden; border:1px solid #2a3940; border-radius:12px; background:#0b1114; }
+.settings-table { width:100%; border-collapse:collapse; table-layout:fixed; }
+.settings-table .setting-column { width:48%; }
+.settings-table .value-column { width:52%; }
+.settings-table thead th { padding:11px 14px; color:#9eb0b5; background:#111a1e; font-size:.7rem; letter-spacing:.1em; text-align:left; text-transform:uppercase; }
+.setting-group th { padding:13px 14px; border-top:1px solid #33454c; color:#b8eee5; background:#18302f; text-align:left; }
+.setting-group:first-child th { border-top:0; }
+.setting-group-title { font-size:.82rem; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
+.setting-group-description { display:block; margin-top:3px; color:#8fb4ae; font-size:.74rem; font-weight:500; }
+.setting-row td { padding:8px 10px; border-top:1px solid #243138; vertical-align:middle; }
+.setting-row[data-is-new="true"] td { background:#10201f; }
+.setting-control { display:flex; align-items:center; gap:8px; }
+.setting-control .key { min-width:0; flex:1; }
+.setting-identity[hidden],.setting-control[hidden] { display:none; }
+.setting-label { display:block; color:#edf3f5; font-size:.88rem; font-weight:700; line-height:1.3; }
+.setting-description,.value-help { display:block; margin-top:3px; color:#829399; font-size:.72rem; font-weight:500; line-height:1.35; }
+.value-help { color:#8fb4ae; }
+.setting-row .remove { flex:0 0 auto; padding:10px 12px; }
 label { flex:1; color:#9eb0b5; font-size:.75rem; font-weight:700; text-transform:uppercase; letter-spacing:.08em; }
-input { display:block; width:100%; margin-top:7px; padding:11px 12px; color:#edf3f5; background:#080c0e; border:1px solid #33454c; border-radius:8px; font:inherit; text-transform:none; letter-spacing:normal; }
+input,select { display:block; width:100%; margin-top:7px; padding:11px 12px; color:#edf3f5; background:#080c0e; border:1px solid #33454c; border-radius:8px; font:inherit; text-transform:none; letter-spacing:normal; }
+.settings-table input,.settings-table select { margin-top:0; }
 input[readonly] { color:#aebdc1; background:#11181b; border-color:#26343a; cursor:not-allowed; }
-input:focus { outline:2px solid #65d6c4; outline-offset:1px; }
+input:focus,select:focus { outline:2px solid #65d6c4; outline-offset:1px; }
 button { padding:11px 18px; border:0; border-radius:8px; color:#07110f; background:#65d6c4; font-weight:800; cursor:pointer; }
 button.secondary,.remove { color:#d8e1e3; background:#243138; }
 button:disabled { cursor:not-allowed; opacity:.45; }
@@ -41,4 +57,4 @@ button:disabled { cursor:not-allowed; opacity:.45; }
 dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:16px; margin:0; }
 dt { color:#829399; font-size:.75rem; text-transform:uppercase; }
 dd { margin:5px 0 0; font-weight:700; overflow-wrap:anywhere; }
-@media (max-width:650px) { main{padding:32px 0}.setting-row{align-items:stretch;flex-direction:column}.setting-row label,.setting-row button{width:100%}.section-heading{align-items:flex-start;gap:18px;flex-direction:column}.heading-actions{width:100%}.heading-actions button{flex:1} }
+@media (max-width:650px) { main{padding:32px 0}.section-heading{align-items:flex-start;gap:18px;flex-direction:column}.heading-actions{width:100%}.heading-actions button{flex:1}.setting-row td{padding:7px 6px}.settings-table thead th,.setting-group th{padding-left:9px;padding-right:9px}.setting-row .remove{padding:10px 8px} }

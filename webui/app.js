@@ -7,9 +7,11 @@ const save = document.querySelector('#save');
 const api = Object.freeze({
   firmwareInfo: '/api/firmware/info',
   configuration: '/api/config',
+  settingsSchema: '/settings-schema.json',
   wifiDiagnostics: '/api/wifi/diagnostics',
 });
 const tabs = [...document.querySelectorAll('[role="tab"]')];
+let settingsSchema = {groups: {}, settings: {}};
 
 /** Selects one management tab and keeps its ARIA state synchronized. */
 function selectTab(selected) {
@@ -42,6 +44,63 @@ function updateState() {
   summary.textContent = `${rows.filter(item => item.dataset.isNew !== 'true').length} existing setting${rows.filter(item => item.dataset.isNew !== 'true').length === 1 ? '' : 's'} loaded${changed.length ? ` · ${changed.length} unsaved change${changed.length === 1 ? '' : 's'}` : ''}`;
 }
 
+/** Returns schema metadata for an exact configuration key, ignoring key case. */
+function definitionFor(key) {
+  return settingsSchema.settings?.[key.trim().toUpperCase()] ?? null;
+}
+
+/** Summarizes one schema-backed value type and its enforced bounds. */
+function valueHelp(definition) {
+  if (!definition) return 'Text · no schema metadata';
+  const typeNames = {boolean: 'Boolean', integer: 'Integer', float: 'Decimal number', string: 'Text'};
+  const parts = [typeNames[definition.type] ?? definition.type];
+  if (definition.unit) parts.push(definition.unit);
+  if (definition.options) parts.push(`${definition.options.length} choices`);
+  if (definition.min !== undefined && definition.max !== undefined) parts.push(`${definition.min}–${definition.max}`);
+  else if (definition.min !== undefined) parts.push(`minimum ${definition.min}`);
+  else if (definition.max !== undefined) parts.push(`maximum ${definition.max}`);
+  return parts.join(' · ');
+}
+
+/** Builds the value control selected by one setting definition. */
+function replaceValueControl(item, definition, currentValue) {
+  const container = item.querySelector('.value-control');
+  const control = document.createElement(definition?.options ? 'select' : 'input');
+  control.className = 'value';
+  control.required = true;
+  control.setAttribute('aria-label', `Value for ${definition?.label || item.querySelector('.key').value || 'setting'}`);
+
+  if (definition?.options) {
+    const known = definition.options.some(option => String(option.value) === currentValue);
+    if (!known) {
+      const current = document.createElement('option');
+      current.value = currentValue;
+      current.textContent = currentValue ? `Current value: ${currentValue}` : 'Select a value';
+      current.disabled = currentValue === '';
+      control.append(current);
+    }
+    for (const optionDefinition of definition.options) {
+      const option = document.createElement('option');
+      option.value = String(optionDefinition.value);
+      option.textContent = optionDefinition.label;
+      control.append(option);
+    }
+  } else {
+    control.type = ['integer', 'float'].includes(definition?.type) ? 'number' : 'text';
+    if (control.type === 'text') control.maxLength = 255;
+    if (definition?.type === 'integer') control.step = String(definition.step ?? 1);
+    if (definition?.type === 'float') control.step = String(definition.step ?? 'any');
+    if (definition?.min !== undefined) control.min = String(definition.min);
+    if (definition?.max !== undefined) control.max = String(definition.max);
+  }
+
+  control.value = currentValue;
+  control.addEventListener('input', updateState);
+  control.addEventListener('change', updateState);
+  container.replaceChildren(control);
+  item.querySelector('.value-help').textContent = valueHelp(definition);
+}
+
 /**
  * Appends one editable configuration row while retaining its original value.
  * @param {{key: string, value: string}} setting Current key/value pair.
@@ -51,24 +110,55 @@ function row(setting = {key: '', value: ''}, isNew = false) {
   const fragment = template.content.cloneNode(true);
   const item = fragment.querySelector('.setting-row');
   const key = fragment.querySelector('.key');
-  const value = fragment.querySelector('.value');
-  const kind = fragment.querySelector('.setting-kind');
   const remove = fragment.querySelector('.remove');
+  const identity = fragment.querySelector('.setting-identity');
+  const definition = definitionFor(setting.key);
   item.dataset.isNew = String(isNew);
   item.dataset.originalValue = setting.value;
   key.value = setting.key;
-  key.readOnly = !isNew;
-  value.value = setting.value;
-  kind.textContent = isNew ? 'New' : 'Existing';
-  kind.classList.toggle('new', isNew);
+  identity.hidden = isNew;
+  fragment.querySelector('.setting-control').hidden = !isNew;
+  const label = fragment.querySelector('.setting-label');
+  label.textContent = definition?.label ?? setting.key;
+  if (!definition) label.title = setting.key;
+  const description = fragment.querySelector('.setting-description');
+  description.textContent = definition?.description ?? 'No user-facing description is available for this setting.';
   remove.hidden = !isNew;
+  replaceValueControl(item, definition, setting.value);
   remove.addEventListener('click', () => {
     item.remove();
+    if (!settings.querySelector('.setting-row[data-is-new="true"]')) {
+      settings.querySelector('.setting-group[data-group="new"]')?.remove();
+    }
     updateState();
   });
-  value.addEventListener('input', updateState);
-  key.addEventListener('input', updateState);
-  settings.append(fragment);
+  key.addEventListener('input', () => {
+    const currentValue = item.querySelector('.value').value;
+    replaceValueControl(item, definitionFor(key.value), currentValue);
+    updateState();
+  });
+  return fragment;
+}
+
+/** Appends one full-width group heading followed by its setting rows. */
+function appendGroup(name, group, records, isNew = false) {
+  if (records.length === 0) return;
+  const heading = document.createElement('tr');
+  heading.className = 'setting-group';
+  heading.dataset.group = name;
+  const cell = document.createElement('th');
+  cell.colSpan = 2;
+  cell.scope = 'rowgroup';
+  const label = document.createElement('span');
+  label.className = 'setting-group-title';
+  label.textContent = group.label;
+  const detail = document.createElement('span');
+  detail.className = 'setting-group-description';
+  detail.textContent = group.description;
+  cell.append(label, detail);
+  heading.append(cell);
+  settings.append(heading);
+  records.forEach(record => settings.append(row(record, isNew)));
 }
 
 /**
@@ -85,10 +175,28 @@ async function json(path) {
 /** Reloads the authoritative config.txt settings without depending on diagnostics. */
 async function loadConfiguration() {
   summary.textContent = 'Loading current settings…';
-  const configuration = await json(api.configuration);
+  const [configuration, schema] = await Promise.all([
+    json(api.configuration),
+    json(api.settingsSchema).catch(() => ({groups: {}, settings: {}})),
+  ]);
   if (!Array.isArray(configuration.settings)) throw new Error('Configuration response has no settings array');
+  settingsSchema = schema;
   settings.replaceChildren();
-  configuration.settings.sort((left, right) => left.key.localeCompare(right.key)).forEach(setting => row(setting, false));
+  const ordered = [...configuration.settings].sort((left, right) => left.key.localeCompare(right.key));
+  const fallbackGroups = {
+    camera: {label: 'Camera Settings', description: 'Video stream and time-lapse recording.', order: 10},
+    machine: {label: 'Machine Settings', description: 'Operation, motion, safety, accessories, and connectivity.', order: 20},
+  };
+  const groups = {...fallbackGroups, ...settingsSchema.groups};
+  const grouped = new Map();
+  for (const setting of ordered) {
+    const name = definitionFor(setting.key)?.group ?? (setting.key.startsWith('*') ? 'camera' : 'machine');
+    if (!grouped.has(name)) grouped.set(name, []);
+    grouped.get(name).push(setting);
+  }
+  [...grouped.entries()]
+    .sort(([left], [right]) => (groups[left]?.order ?? 100) - (groups[right]?.order ?? 100))
+    .forEach(([name, records]) => appendGroup(name, groups[name] ?? {label: name, description: ''}, records));
   updateState();
 }
 
@@ -128,9 +236,13 @@ async function load() {
 
 document.querySelector('#reload-settings').addEventListener('click', () => load());
 document.querySelector('#add-setting').addEventListener('click', () => {
-  row({key: '', value: ''}, true);
+  if (!settings.querySelector('.setting-group[data-group="new"]')) {
+    appendGroup('new', {label: 'New Settings', description: 'Unsaved settings are classified after saving.'}, [{key: '', value: ''}], true);
+  } else {
+    settings.append(row({key: '', value: ''}, true));
+  }
   updateState();
-  settings.querySelector('.setting-row:last-child .key').focus();
+  settings.querySelector('.setting-row:last-child .key')?.focus();
 });
 document.querySelector('#settings-form').addEventListener('submit', async event => {
   event.preventDefault();

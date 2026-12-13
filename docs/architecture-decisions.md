@@ -576,6 +576,17 @@ remain editable. The save action sends only changed and newly added records,
 then reloads the authoritative document so the page cannot silently diverge
 from the persisted file.
 
+The settings view uses one compact two-column table instead of repeating field
+labels for every record. The separately served `settings-schema.json` maps
+known raw keys to user-facing labels, descriptions, groups, data types, units,
+and source-grounded constraints. Fixed values retain their exact persisted
+value and provide a separate display label; numeric bounds become native form
+validation. Camera/video records appear under `Camera Settings`; all other
+records appear under `Machine Settings`. Both groups are sorted by persisted
+key. Unknown future keys remain available through an unconstrained text field.
+The schema describes configured features and does not expose the internal board
+or controller ownership boundary through its user-facing text.
+
 ### Consequences
 
 - New configuration keys appear without rebuilding the UI.

@@ -32,8 +32,14 @@
       </div>
       <form id="settings-form">
         <p id="settings-summary" class="settings-summary" role="status">Loading current settings…</p>
-        <div id="settings" aria-live="polite"></div>
-        <p id="empty-settings" class="empty-state" hidden>No mainboard settings are currently stored. Add the first setting to get started.</p>
+        <div class="settings-table-wrap">
+          <table class="settings-table">
+            <colgroup><col class="setting-column"><col class="value-column"></colgroup>
+            <thead><tr><th scope="col">Setting</th><th scope="col">Value</th></tr></thead>
+            <tbody id="settings" aria-live="polite"></tbody>
+          </table>
+        </div>
+        <p id="empty-settings" class="empty-state" hidden>No settings are currently stored. Add the first setting to get started.</p>
         <div class="actions">
           <button id="save" type="submit" disabled>Save changes</button>
           <span id="save-status" role="status"></span>
@@ -75,12 +81,13 @@
     </section>
   </main>
   <template id="setting-template">
-    <div class="setting-row">
-      <span class="setting-kind"></span>
-      <label>Key<input class="key" autocomplete="off" maxlength="63" required></label>
-      <label>Value<input class="value" autocomplete="off" maxlength="255" required></label>
-      <button class="remove" type="button" aria-label="Remove row">Remove</button>
-    </div>
+    <tr class="setting-row">
+      <td>
+        <div class="setting-identity"><span class="setting-label"></span><span class="setting-description"></span></div>
+        <div class="setting-control"><input class="key" aria-label="Setting" autocomplete="off" maxlength="63" required><button class="remove" type="button">Remove</button></div>
+      </td>
+      <td><div class="value-control"></div><span class="value-help"></span></td>
+    </tr>
   </template>
   <script src="/app.js" defer></script>
 </body>

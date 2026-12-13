@@ -1,0 +1,728 @@
+{
+  "version": 1,
+  "groups": {
+    "camera": {
+      "label": "Camera Settings",
+      "description": "Video stream and time-lapse recording.",
+      "order": 10
+    },
+    "machine": {
+      "label": "Machine Settings",
+      "description": "Operation, motion, safety, accessories, and connectivity.",
+      "order": 20
+    }
+  },
+  "settings": {
+    "USER_SETTING_START": {
+      "label": "User settings enabled",
+      "description": "Marks the start of the user-adjustable configuration section.",
+      "group": "machine",
+      "type": "boolean",
+      "options": [
+        {"value": "true", "label": "Enabled"},
+        {"value": "false", "label": "Disabled"}
+      ]
+    },
+    "SD_OK": {
+      "label": "SD card configuration ready",
+      "description": "Legacy flag indicating that the SD-card configuration is available.",
+      "group": "machine",
+      "type": "boolean",
+      "options": [
+        {"value": "true", "label": "Ready"},
+        {"value": "false", "label": "Not ready"}
+      ]
+    },
+    "SWITCH.VACUUM.DEFAULT_ON_VALUE": {
+      "label": "Default vacuum power",
+      "description": "Vacuum power used when the vacuum is switched on.",
+      "group": "machine",
+      "type": "float",
+      "unit": "%",
+      "min": 50,
+      "max": 100,
+      "step": 0.1
+    },
+    "SWITCH.LIGHT.STARTUP_STATE": {
+      "label": "Light on at startup",
+      "description": "Controls whether the work light turns on when the machine starts.",
+      "group": "machine",
+      "type": "boolean",
+      "options": [
+        {"value": "true", "label": "Turn on"},
+        {"value": "false", "label": "Leave off"}
+      ]
+    },
+    "LIGHT.TURN_OFF_MIN": {
+      "label": "Light idle timeout",
+      "description": "Minutes before the work light turns off while idle; zero disables the timeout.",
+      "group": "machine",
+      "type": "integer",
+      "unit": "min",
+      "min": 0,
+      "max": 255,
+      "step": 1
+    },
+    "STOP_ON_COVER_OPEN": {
+      "label": "Stop when cover opens",
+      "description": "Stops machining if the cover is opened.",
+      "group": "machine",
+      "type": "boolean",
+      "options": [
+        {"value": "true", "label": "Stop machining"},
+        {"value": "false", "label": "Ignore cover opening"}
+      ]
+    },
+    "POWER.AUTO_SLEEP": {
+      "label": "Automatic sleep",
+      "description": "Allows the machine to enter sleep mode after being idle.",
+      "group": "machine",
+      "type": "boolean",
+      "options": [
+        {"value": "true", "label": "Enabled"},
+        {"value": "false", "label": "Disabled"}
+      ]
+    },
+    "POWER.AUTO_SLEEP_MIN": {
+      "label": "Automatic sleep delay",
+      "description": "Idle time before the machine enters sleep mode.",
+      "group": "machine",
+      "type": "integer",
+      "unit": "min",
+      "min": 1,
+      "max": 30,
+      "step": 1
+    },
+    "COORDINATE.ANCHOR1_X": {
+      "label": "Anchor 1 X position",
+      "description": "Machine-coordinate X position of the first workholding anchor.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm",
+      "step": 0.001
+    },
+    "COORDINATE.ANCHOR1_Y": {
+      "label": "Anchor 1 Y position",
+      "description": "Machine-coordinate Y position of the first workholding anchor.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm",
+      "step": 0.001
+    },
+    "COORDINATE.ANCHOR2_OFFSET_X": {
+      "label": "Anchor 2 X offset",
+      "description": "X offset from the first anchor to the second anchor.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm",
+      "step": 0.001
+    },
+    "COORDINATE.ANCHOR2_OFFSET_Y": {
+      "label": "Anchor 2 Y offset",
+      "description": "Y offset from the first anchor to the second anchor.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm",
+      "step": 0.001
+    },
+    "COORDINATE.TOOLRACK_OFFSET_X": {
+      "label": "Tool rack X offset",
+      "description": "X offset from anchor 1 to the tool rack reference position.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm",
+      "step": 0.001
+    },
+    "COORDINATE.TOOLRACK_OFFSET_Y": {
+      "label": "Tool rack Y offset",
+      "description": "Y offset from anchor 1 to the tool rack reference position.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm",
+      "step": 0.001
+    },
+    "COORDINATE.TOOLRACK_Z": {
+      "label": "Tool rack Z position",
+      "description": "Machine-coordinate Z position used by the automatic tool changer.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm",
+      "step": 0.001
+    },
+    "COORDINATE.ROTATION_OFFSET_X": {
+      "label": "Rotary module X offset",
+      "description": "X offset from anchor 1 to the rotary module.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm",
+      "step": 0.001
+    },
+    "COORDINATE.ROTATION_OFFSET_Y": {
+      "label": "Rotary module Y offset",
+      "description": "Y offset from anchor 1 to the rotary module.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm",
+      "step": 0.001
+    },
+    "COORDINATE.ROTATION_OFFSET_Z": {
+      "label": "Rotary module Z offset",
+      "description": "Z offset from the rotary chuck center.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm",
+      "step": 0.001
+    },
+    "COORDINATE.ANCHOR_WIDTH": {
+      "label": "Anchor width",
+      "description": "Width used for the workholding anchors.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm",
+      "step": 0.001
+    },
+    "COORDINATE.ANCHOR_LENGTH": {
+      "label": "Anchor length",
+      "description": "Length used for the workholding anchors.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm",
+      "step": 0.001
+    },
+    "COORDINATE.WORKSIZE_X": {
+      "label": "Work area width",
+      "description": "Usable X-axis width of the work area.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm",
+      "step": 0.001
+    },
+    "COORDINATE.WORKSIZE_Y": {
+      "label": "Work area height",
+      "description": "Usable Y-axis height of the work area.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm",
+      "step": 0.001
+    },
+    "COORDINATE.CLEARANCE_X": {
+      "label": "Clearance X position",
+      "description": "Machine-coordinate X position used for clearance moves.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm",
+      "step": 0.001
+    },
+    "COORDINATE.CLEARANCE_Y": {
+      "label": "Clearance Y position",
+      "description": "Machine-coordinate Y position used for clearance moves.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm",
+      "step": 0.001
+    },
+    "COORDINATE.CLEARANCE_Z": {
+      "label": "Clearance Z position",
+      "description": "Machine-coordinate Z position used for clearance moves.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm",
+      "step": 0.001
+    },
+    "DEFAULT_FEED_RATE": {
+      "label": "Default feed rate",
+      "description": "Feed rate used for cutting moves without an explicit feed value.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm/min",
+      "step": 0.1
+    },
+    "DEFAULT_SEEK_RATE": {
+      "label": "Default rapid rate",
+      "description": "Feed rate used for rapid moves without an explicit feed value.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm/min",
+      "step": 0.1
+    },
+    "ALPHA_MAX_RATE": {
+      "label": "Maximum X-axis rate",
+      "description": "Maximum X-axis movement rate.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm/min",
+      "step": 0.1
+    },
+    "BETA_MAX_RATE": {
+      "label": "Maximum Y-axis rate",
+      "description": "Maximum Y-axis movement rate.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm/min",
+      "step": 0.1
+    },
+    "GAMMA_MAX_RATE": {
+      "label": "Maximum Z-axis rate",
+      "description": "Maximum Z-axis movement rate.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm/min",
+      "step": 0.1
+    },
+    "DELTA_MAX_RATE": {
+      "label": "Maximum rotary-axis rate",
+      "description": "Maximum A-axis rotation rate.",
+      "group": "machine",
+      "type": "float",
+      "unit": "°/min",
+      "step": 0.1
+    },
+    "EPSILON_MAX_RATE": {
+      "label": "Maximum tool-changer rate",
+      "description": "Maximum automatic tool-changer movement rate.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm/min",
+      "step": 0.1
+    },
+    "ACCELERATION": {
+      "label": "Linear acceleration",
+      "description": "Acceleration used for the X, Y, and Z axes.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm/s²",
+      "step": 0.1
+    },
+    "DELTA_ACCELERATION": {
+      "label": "Rotary-axis acceleration",
+      "description": "Acceleration used for the A axis.",
+      "group": "machine",
+      "type": "float",
+      "unit": "°/s²",
+      "step": 0.1
+    },
+    "EPSILON_ACCELERATION": {
+      "label": "Tool-changer acceleration",
+      "description": "Acceleration used by the automatic tool changer.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm/s²",
+      "step": 0.1
+    },
+    "WIFI.MACHINE_NAME": {
+      "label": "Machine network name",
+      "description": "Name advertised by the machine on the local network.",
+      "group": "machine",
+      "type": "string"
+    },
+    "ATC.HOMING_RETRACT_MM": {
+      "label": "Tool changer homing retract",
+      "description": "Distance retracted after the tool changer reaches its homing switch.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm",
+      "step": 0.01
+    },
+    "ATC.ACTION_MM": {
+      "label": "Tool changer action distance",
+      "description": "Actuator travel used when releasing a tool.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm",
+      "step": 0.01
+    },
+    "ATC.DETECTOR.DETECT_RATE_MM_S": {
+      "label": "Tool detection rate",
+      "description": "Movement speed used while detecting a tool.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm/s",
+      "step": 0.1
+    },
+    "ATC.DETECTOR.DETECT_TRAVEL_MM": {
+      "label": "Tool detection travel",
+      "description": "Back-and-forth travel used while detecting a tool.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm",
+      "step": 0.1
+    },
+    "ATC.SAFE_Z_MM": {
+      "label": "Safe Z with tool",
+      "description": "Safe Z position used while a tool is clamped.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm",
+      "step": 0.1
+    },
+    "ATC.SAFE_Z_EMPTY_MM": {
+      "label": "Safe Z without tool",
+      "description": "Safe Z position used while no tool is clamped.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm",
+      "step": 0.1
+    },
+    "ATC.SAFE_Z_OFFSET_MM": {
+      "label": "Tool changer slow-zone offset",
+      "description": "Z distance before the tool changer switches to its slow movement rate.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm",
+      "step": 0.1
+    },
+    "ATC.FAST_Z_RATE_MM_M": {
+      "label": "Tool changer fast Z rate",
+      "description": "Fast Z-axis rate used during automatic tool changes.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm/min",
+      "step": 0.1
+    },
+    "ATC.SLOW_Z_RATE_MM_M": {
+      "label": "Tool changer slow Z rate",
+      "description": "Slow Z-axis rate used during automatic tool changes.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm/min",
+      "step": 0.1
+    },
+    "ATC.MARGIN_RATE_MM_M": {
+      "label": "Margin scan rate",
+      "description": "X/Y movement rate used while scanning the work margin.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm/min",
+      "step": 0.1
+    },
+    "ATC.PROBE.FAST_RATE_MM_M": {
+      "label": "Tool probe fast rate",
+      "description": "Fast Z-axis rate used during tool probing.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm/min",
+      "step": 0.1
+    },
+    "ATC.PROBE.SLOW_RATE_MM_M": {
+      "label": "Tool probe slow rate",
+      "description": "Slow Z-axis rate used during tool probing.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm/min",
+      "step": 0.1
+    },
+    "ATC.PROBE.RETRACT_MM": {
+      "label": "Tool probe retract distance",
+      "description": "Distance retracted after the tool probe is triggered.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm",
+      "step": 0.01
+    },
+    "LASER_MODULE_TEST_POWER": {
+      "label": "Laser test power",
+      "description": "Laser output used by the test function.",
+      "group": "machine",
+      "type": "float",
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    },
+    "LASER_MODULE_MAXIMUM_POWER": {
+      "label": "Maximum laser power",
+      "description": "Maximum laser duty cycle available to machining commands.",
+      "group": "machine",
+      "type": "float",
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    },
+    "LASER_MODULE_MINIMUM_POWER": {
+      "label": "Minimum laser power",
+      "description": "Lowest duty cycle used while the laser remains active.",
+      "group": "machine",
+      "type": "float",
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    },
+    "LASER_MODULE_OFFSET_X": {
+      "label": "Laser X offset",
+      "description": "Laser X offset relative to the spindle.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm",
+      "step": 0.001
+    },
+    "LASER_MODULE_OFFSET_Y": {
+      "label": "Laser Y offset",
+      "description": "Laser Y offset relative to the spindle.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm",
+      "step": 0.001
+    },
+    "LASER_MODULE_OFFSET_Z": {
+      "label": "Laser Z offset",
+      "description": "Laser Z offset relative to the spindle.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm",
+      "step": 0.001
+    },
+    "TEMPERATURESWITCH.SPINDLE.COOLDOWN_POWER_LASER": {
+      "label": "Laser cooling power",
+      "description": "Cooling fan power used while the laser module is active.",
+      "group": "machine",
+      "type": "float",
+      "unit": "%",
+      "step": 1
+    },
+    "ZPROBE.SLOW_FEEDRATE": {
+      "label": "Z-probe slow rate",
+      "description": "Slow probing rate used for the final measurement.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm/s",
+      "step": 0.1
+    },
+    "ZPROBE.FAST_FEEDRATE": {
+      "label": "Z-probe fast rate",
+      "description": "Fast approach rate used during Z probing.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm/s",
+      "step": 0.1
+    },
+    "ZPROBE.RETURN_FEEDRATE": {
+      "label": "Z-probe return rate",
+      "description": "Return rate used after Z probing.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm/s",
+      "step": 0.1
+    },
+    "ZPROBE.PROBE_HEIGHT": {
+      "label": "Z-probe start height",
+      "description": "Height above the expected surface where probing begins.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm",
+      "step": 0.1
+    },
+    "ZPROBE.MAX_Z": {
+      "label": "Z-probe maximum travel",
+      "description": "Maximum travel allowed during a Z-probe move.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm",
+      "step": 0.1
+    },
+    "SPINDLE.DEFAULT_RPM": {
+      "label": "Default spindle speed",
+      "description": "Spindle speed used when a command does not provide an RPM value.",
+      "group": "machine",
+      "type": "float",
+      "unit": "rpm",
+      "step": 1
+    },
+    "TEMPERATURESWITCH.SPINDLE.THRESHOLD_TEMP": {
+      "label": "Spindle cooling threshold",
+      "description": "Spindle temperature where active cooling begins.",
+      "group": "machine",
+      "type": "float",
+      "unit": "°C",
+      "step": 0.1
+    },
+    "TEMPERATURESWITCH.SPINDLE.COOLDOWN_POWER_INIT": {
+      "label": "Spindle cooling start power",
+      "description": "Initial cooling fan power when the spindle reaches its threshold temperature.",
+      "group": "machine",
+      "type": "float",
+      "unit": "%",
+      "min": 50,
+      "max": 100,
+      "step": 1
+    },
+    "TEMPERATURESWITCH.SPINDLE.COOLDOWN_POWER_STEP": {
+      "label": "Spindle cooling power increase",
+      "description": "Fan power added for each degree above the threshold temperature.",
+      "group": "machine",
+      "type": "float",
+      "unit": "%/°C",
+      "step": 0.1
+    },
+    "TEMPERATURESWITCH.SPINDLE.COOLDOWN_DELAY": {
+      "label": "Spindle cooling delay",
+      "description": "Time cooling continues after the spindle no longer requires it.",
+      "group": "machine",
+      "type": "integer",
+      "unit": "s",
+      "min": 0,
+      "max": 65535,
+      "step": 1
+    },
+    "TEMPERATURE_CONTROL.SPINDLE.MAX_TEMP": {
+      "label": "Maximum spindle temperature",
+      "description": "Temperature that raises an alarm and stops the machine.",
+      "group": "machine",
+      "type": "float",
+      "unit": "°C",
+      "step": 0.1
+    },
+    "WP.MIN_VOLTAGE": {
+      "label": "Wireless probe charge-start voltage",
+      "description": "Battery voltage where wireless-probe charging starts.",
+      "group": "machine",
+      "type": "float",
+      "unit": "V",
+      "step": 0.01
+    },
+    "WP.MAX_VOLTAGE": {
+      "label": "Wireless probe charge-stop voltage",
+      "description": "Battery voltage where wireless-probe charging stops.",
+      "group": "machine",
+      "type": "float",
+      "unit": "V",
+      "step": 0.01
+    },
+    "SOFT_ENDSTOP.ENABLE": {
+      "label": "Software travel limits",
+      "description": "Prevents commanded moves beyond the configured machine-coordinate limits.",
+      "group": "machine",
+      "type": "boolean",
+      "options": [
+        {"value": "true", "label": "Enabled"},
+        {"value": "false", "label": "Disabled"}
+      ]
+    },
+    "SOFT_ENDSTOP.X_MIN": {
+      "label": "Minimum X position",
+      "description": "Minimum X machine coordinate allowed by software travel limits.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm",
+      "step": 0.001
+    },
+    "SOFT_ENDSTOP.Y_MIN": {
+      "label": "Minimum Y position",
+      "description": "Minimum Y machine coordinate allowed by software travel limits.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm",
+      "step": 0.001
+    },
+    "SOFT_ENDSTOP.Z_MIN": {
+      "label": "Minimum Z position",
+      "description": "Minimum Z machine coordinate allowed by software travel limits.",
+      "group": "machine",
+      "type": "float",
+      "unit": "mm",
+      "step": 0.001
+    },
+    "LASER_MODULE_CLUSTERING": {
+      "label": "Laser command clustering",
+      "description": "Groups compatible laser commands during streamed playback.",
+      "group": "machine",
+      "type": "boolean",
+      "options": [
+        {"value": "true", "label": "Enabled"},
+        {"value": "false", "label": "Disabled"}
+      ]
+    },
+    "SPINDLE.CONTROL_SMOOTHING": {
+      "label": "Spindle control smoothing",
+      "description": "Low-pass filter time constant used by spindle speed control.",
+      "group": "machine",
+      "type": "float",
+      "unit": "s",
+      "step": 0.1
+    },
+    "MAIN_BUTTON_LONG_PRESS_ENABLE": {
+      "label": "Pressing the front main button will",
+      "description": "Selects the action performed by a long press of the front main button.",
+      "group": "machine",
+      "type": "string",
+      "options": [
+        {"value": "None", "label": "do nothing"},
+        {"value": "Repeat", "label": "run the program again"},
+        {"value": "Sleep", "label": "put the machine to sleep"},
+        {"value": "ToolChange", "label": "initiate a tool change"}
+      ]
+    },
+    "PLAYSPINDLEFANVALUE": {
+      "label": "Playback spindle fan power",
+      "description": "Spindle fan power used during file playback.",
+      "group": "machine",
+      "type": "float",
+      "unit": "%",
+      "step": 1
+    },
+    "*MAINBOARD.VIDEO_STREAM_FRAMESIZE": {
+      "label": "Live video resolution",
+      "description": "Resolution used by the live camera stream.",
+      "group": "camera",
+      "type": "integer",
+      "options": [
+        {"value": "1", "label": "160 × 120"},
+        {"value": "2", "label": "128 × 128"},
+        {"value": "3", "label": "176 × 144"},
+        {"value": "4", "label": "240 × 176"},
+        {"value": "5", "label": "240 × 240"},
+        {"value": "6", "label": "320 × 240"},
+        {"value": "7", "label": "320 × 320"},
+        {"value": "8", "label": "400 × 296"},
+        {"value": "9", "label": "480 × 320"},
+        {"value": "10", "label": "640 × 480"},
+        {"value": "11", "label": "800 × 600"},
+        {"value": "12", "label": "1024 × 768"},
+        {"value": "13", "label": "1280 × 720"},
+        {"value": "14", "label": "1280 × 1024"},
+        {"value": "15", "label": "1600 × 1200"}
+      ]
+    },
+    "*MAINBOARD.VIDEO_REC_FRAMESIZE": {
+      "label": "Recording resolution",
+      "description": "Resolution used for time-lapse recordings; value 14 means 1280 × 1024.",
+      "group": "camera",
+      "type": "integer",
+      "options": [
+        {"value": "1", "label": "160 × 120"},
+        {"value": "2", "label": "128 × 128"},
+        {"value": "3", "label": "176 × 144"},
+        {"value": "4", "label": "240 × 176"},
+        {"value": "5", "label": "240 × 240"},
+        {"value": "6", "label": "320 × 240"},
+        {"value": "7", "label": "320 × 320"},
+        {"value": "8", "label": "400 × 296"},
+        {"value": "9", "label": "480 × 320"},
+        {"value": "10", "label": "640 × 480"},
+        {"value": "11", "label": "800 × 600"},
+        {"value": "12", "label": "1024 × 768"},
+        {"value": "13", "label": "1280 × 720"},
+        {"value": "14", "label": "1280 × 1024"},
+        {"value": "15", "label": "1600 × 1200"}
+      ]
+    },
+    "*MAINBOARD.TIME_INTERVAL_FRAMES": {
+      "label": "Time-lapse frame interval",
+      "description": "Delay between captured time-lapse frames; firmware raises smaller values to one second.",
+      "group": "camera",
+      "type": "integer",
+      "unit": "ms",
+      "min": 1000,
+      "max": 2147483647,
+      "step": 1
+    },
+    "*MAINBOARD.FRAMES_OF_ONE_FILE": {
+      "label": "Frames per recording file",
+      "description": "Number of captured frames stored before a new recording file is started.",
+      "group": "camera",
+      "type": "integer",
+      "unit": "frames",
+      "min": 0,
+      "max": 2147483647,
+      "step": 1
+    }
+  }
+}

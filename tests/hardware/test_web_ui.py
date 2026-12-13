@@ -46,8 +46,9 @@ def test_installed_configuration_ui_assets(tcp_host: str) -> None:
 
     for path, expected_type, marker in (
         ("/", "text/html", b"Firmware and Web UI updates"),
-        ("/app.css", "text/css", b".setting-kind"),
-        ("/app.js", "application/javascript", b"loadConfiguration"),
+        ("/app.css", "text/css", b".settings-table"),
+        ("/app.js", "application/javascript", b"Camera Settings"),
+        ("/settings-schema.json", "text/plain", b'"value": "14"'),
     ):
         status, content_type, body = _request(tcp_host, "GET", path)
         assert status == 200
