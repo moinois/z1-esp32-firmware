@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import time
+from typing import Callable
 
 import pytest
 
@@ -20,23 +21,48 @@ CONSOLE_MESSAGE = 0x90
 CONSOLE_RESPONSE_ATTEMPTS = 3
 
 
-def _console(client: ProtocolClient, command: bytes) -> str:
+def _console(
+    client: ProtocolClient,
+    command: bytes,
+    response_matches: Callable[[str], bool] | None = None,
+) -> str:
     """Returns a console payload after bounded idempotent command retries."""
 
-    last_frames = []
+    last_responses: list[str] = []
+    last_error: OSError | RuntimeError | None = None
     for _ in range(CONSOLE_RESPONSE_ATTEMPTS):
-        last_frames = client.exchange(GENERAL_COMMAND, command, 4.0)
-        matches = [
-            frame.payload
-            for frame in last_frames
+        try:
+            frames = client.exchange(GENERAL_COMMAND, command, 4.0)
+        except (OSError, RuntimeError) as error:
+            last_error = error
+            continue
+        last_responses = [
+            frame.payload.decode("utf-8", errors="strict")
+            for frame in frames
             if frame.frame_type == CONSOLE_MESSAGE
         ]
+        matches = (
+            last_responses
+            if response_matches is None
+            else [
+                response
+                for response in last_responses
+                if response_matches(response)
+            ]
+        )
         if matches:
-            return matches[-1].decode("utf-8", errors="strict")
+            return matches[-1]
     pytest.fail(
-        f"no console response for {command!r} after "
-        f"{CONSOLE_RESPONSE_ATTEMPTS} attempts: {last_frames!r}"
+        f"no matching console response for {command!r} after "
+        f"{CONSOLE_RESPONSE_ATTEMPTS} attempts: responses={last_responses!r}, "
+        f"transport_error={last_error!r}"
     )
+
+
+def _exact_console(client: ProtocolClient, command: bytes, expected: str) -> str:
+    """Returns one exact command response while ignoring asynchronous alarms."""
+
+    return _console(client, command, lambda response: response == expected)
 
 
 def _settings(client: ProtocolClient) -> tuple[bool, str, str, int]:
@@ -107,10 +133,13 @@ def test_all_station_and_softap_query_parameters_reply_over_transport(
 
     for prefix in ("M482", "M483"):
         for parameter in range(8):
+            expected_prefix = f"{prefix} param[{parameter}]:"
             response = _console(
-                protocol_client, f"{prefix}.{parameter}".encode("ascii")
+                protocol_client,
+                f"{prefix}.{parameter}".encode("ascii"),
+                lambda candidate, prefix=expected_prefix: candidate.startswith(prefix),
             )
-            assert response.startswith(f"{prefix} param[{parameter}]:")
+            assert response.startswith(expected_prefix)
             assert response.endswith("\n")
 
 
@@ -128,28 +157,63 @@ def test_reversible_softap_mutations_update_get_and_restore(
     enabled, name, password, _ = _settings(protocol_client)
     temporary_name = "Z1_HIL_AP"
     temporary_password = "HilPass88"
+    has_sd_storage = (
+        os.getenv("Z1_HIL_SD") == "1" or os.getenv("Z1_HIL_MOCK_SD") == "1"
+    )
     try:
-        assert _console(protocol_client, b"ap ssid " + temporary_name.encode()) == (
-            "AP ssid saved, apply on reboot\r\n"
-        )
-        assert _settings(protocol_client)[1] == temporary_name
+        if has_sd_storage:
+            assert _exact_console(
+                protocol_client,
+                b"ap ssid " + temporary_name.encode(),
+                "AP ssid saved, apply on reboot\r\n",
+            ) == "AP ssid saved, apply on reboot\r\n"
+            assert _settings(protocol_client)[1] == temporary_name
+        else:
+            assert _exact_console(
+                protocol_client,
+                b"ap ssid " + temporary_name.encode(),
+                "Failed to save AP ssid\r\n",
+            ) == "Failed to save AP ssid\r\n"
+            assert _settings(protocol_client)[1] == temporary_name
 
-        assert _console(
-            protocol_client, b"ap password " + temporary_password.encode()
+        assert _exact_console(
+            protocol_client,
+            b"ap password " + temporary_password.encode(),
+            "AP password saved, apply on reboot\r\n",
         ) == "AP password saved, apply on reboot\r\n"
         assert _settings(protocol_client)[2] == temporary_password
 
         toggle = b"ap disable" if enabled else b"ap enable"
         expected = "AP disabled\r\n" if enabled else "AP enabled\r\n"
-        assert _console(protocol_client, toggle) == expected
+        assert _exact_console(protocol_client, toggle, expected) == expected
         assert _settings(protocol_client)[0] is not enabled
     finally:
-        _console(protocol_client, b"ap ssid " + name.encode())
+        ssid_restore_response = (
+            "AP ssid saved, apply on reboot\r\n"
+            if has_sd_storage
+            else "Failed to save AP ssid\r\n"
+        )
+        _exact_console(
+            protocol_client,
+            b"ap ssid " + name.encode(),
+            ssid_restore_response,
+        )
         if password == "null":
-            _console(protocol_client, b"ap password clear")
+            _exact_console(
+                protocol_client,
+                b"ap password clear",
+                "AP password cleared, open network on reboot\r\n",
+            )
         else:
-            _console(protocol_client, b"ap password " + password.encode())
-        _console(protocol_client, b"ap enable" if enabled else b"ap disable")
+            _exact_console(
+                protocol_client,
+                b"ap password " + password.encode(),
+                "AP password saved, apply on reboot\r\n",
+            )
+        restore_toggle = b"ap enable" if enabled else b"ap disable"
+        restore_response = "AP enabled\r\n" if enabled else "AP disabled\r\n"
+        _exact_console(protocol_client, restore_toggle, restore_response)
+        assert _settings(protocol_client)[:3] == (enabled, name, password)
 
 
 @pytest.mark.hardware
@@ -180,13 +244,21 @@ def test_saved_softap_settings_are_loaded_across_reboot_and_restored(
 
     current = protocol_client
     try:
-        assert _console(current, f"ap channel {temporary[3]}".encode()).startswith(
-            "AP channel saved"
+        _exact_console(
+            current,
+            f"ap channel {temporary[3]}".encode(),
+            "AP channel saved, apply on reboot\r\n",
         )
-        assert _console(
-            current, b"ap password " + temporary[2].encode()
-        ).startswith("AP password saved")
-        _console(current, b"ap enable" if temporary[0] else b"ap disable")
+        _exact_console(
+            current,
+            b"ap password " + temporary[2].encode(),
+            "AP password saved, apply on reboot\r\n",
+        )
+        _exact_console(
+            current,
+            b"ap enable" if temporary[0] else b"ap disable",
+            "AP enabled\r\n" if temporary[0] else "AP disabled\r\n",
+        )
 
         status, _ = multipart_upload(
             tcp_host, "/update", image.read_bytes(), image.name,
@@ -198,12 +270,28 @@ def test_saved_softap_settings_are_loaded_across_reboot_and_restored(
         )
         _wait_for_settings(current, temporary)
     finally:
-        _console(current, f"ap channel {original[3]}".encode())
+        _exact_console(
+            current,
+            f"ap channel {original[3]}".encode(),
+            "AP channel saved, apply on reboot\r\n",
+        )
         if original[2] == "null":
-            _console(current, b"ap password clear")
+            _exact_console(
+                current,
+                b"ap password clear",
+                "AP password cleared, open network on reboot\r\n",
+            )
         else:
-            _console(current, b"ap password " + original[2].encode())
-        _console(current, b"ap enable" if original[0] else b"ap disable")
+            _exact_console(
+                current,
+                b"ap password " + original[2].encode(),
+                "AP password saved, apply on reboot\r\n",
+            )
+        _exact_console(
+            current,
+            b"ap enable" if original[0] else b"ap disable",
+            "AP enabled\r\n" if original[0] else "AP disabled\r\n",
+        )
 
         status, _ = multipart_upload(
             tcp_host, "/update", image.read_bytes(), image.name,
