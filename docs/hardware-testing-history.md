@@ -1267,3 +1267,32 @@ The exact installed build is retained under `build/installed-b40febd/`, the
 fresh reproducible release profile under `build/release-community/`, and HIL
 reports under `build/hil/`. No manually created target build or report remains
 in `/private/tmp`.
+
+## Complete TCP read-only physical baseline (2026-12-13)
+
+The physical-Z1 profile was made explicit in the private HIL configuration:
+TCP through `cnc.away`, physical SD, OV3660 camera, BLE, and controller
+`2.3.1c`, with native USB excluded. The complete selection
+`hardware and readonly and not usb` collected 51 cases and completed in
+343.44 seconds with 44 passes, seven declared-fixture skips, and no failures.
+The machine received no motion, reset, file mutation, update, or destructive
+command. The machine-readable report is retained at
+`build/hil/z1-readonly-tcp-20261213.json`.
+
+The passes cover BLE/BLUFI identity, GATT, error recovery, exact wire replies,
+and protected status; HTTP identity, diagnostics, error paths, both WebSocket
+upgrades, and concurrent requests; physical camera detection, JPEG streaming,
+disconnect recovery, and client preemption; controller identity, status,
+diagnostics, ordinary LPC forwarding, alternating reads, and four concurrent
+TCP readers; SD listing, configuration download, and MD5; runtime and Wi-Fi
+reads; SoftAP queries; TCP framing, capacity, concurrency, and slot reuse; UDP
+discovery; and installed web assets.
+
+The seven skips were intentional and explicit: three mock-camera cases, one
+mock-controller case, one CAN fixture case, one preview case without a selected
+physical AVI, and one large-static-asset case without a selected asset. They
+are not counted as physical evidence. The run supports moving wall-clock target
+composition, TCP connection-capacity, physical controller forwarding, and TCP
+origin-aware dispatch from `Pending fixture` to `Partial`; their narrower
+set/persistence, fault-injection, electrical, packet-level, and streamed-play
+boundaries remain open. Shelly output was verified off at 0 W after the run.
