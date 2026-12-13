@@ -9,6 +9,29 @@ const api = Object.freeze({
   configuration: '/api/config',
   wifiDiagnostics: '/api/wifi/diagnostics',
 });
+const tabs = [...document.querySelectorAll('[role="tab"]')];
+
+/** Selects one management tab and keeps its ARIA state synchronized. */
+function selectTab(selected) {
+  for (const tab of tabs) {
+    const active = tab === selected;
+    tab.setAttribute('aria-selected', String(active));
+    tab.tabIndex = active ? 0 : -1;
+    document.querySelector(`#${tab.getAttribute('aria-controls')}`).hidden = !active;
+  }
+}
+
+tabs.forEach((tab, index) => {
+  tab.addEventListener('click', () => selectTab(tab));
+  tab.addEventListener('keydown', event => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    event.preventDefault();
+    const offset = event.key === 'ArrowRight' ? 1 : -1;
+    const next = tabs[(index + offset + tabs.length) % tabs.length];
+    selectTab(next);
+    next.focus();
+  });
+});
 
 /** Recomputes dirty state, empty-state visibility, and the settings summary. */
 function updateState() {
@@ -59,22 +82,34 @@ async function json(path) {
   return response.json();
 }
 
-/** Reloads authoritative firmware, configuration, and Wi-Fi state in parallel. */
-async function load() {
-  status.textContent = '';
+/** Reloads the authoritative config.txt settings without depending on diagnostics. */
+async function loadConfiguration() {
   summary.textContent = 'Loading current settings…';
-  const [firmware, configuration, wifi] = await Promise.all([
-    json(api.firmwareInfo),
-    json(api.configuration),
-    json(api.wifiDiagnostics),
-  ]);
-  document.querySelector('#device-status').textContent = `Firmware ${firmware.version} · ${wifi.ipv4_address || 'no network address'}`;
+  const configuration = await json(api.configuration);
+  if (!Array.isArray(configuration.settings)) throw new Error('Configuration response has no settings array');
   settings.replaceChildren();
   configuration.settings.sort((left, right) => left.key.localeCompare(right.key)).forEach(setting => row(setting, false));
   updateState();
+}
+
+/** Reloads firmware and Wi-Fi information without blocking configuration access. */
+async function loadDeviceDetails() {
+  const [firmwareResult, wifiResult] = await Promise.allSettled([
+    json(api.firmwareInfo),
+    json(api.wifiDiagnostics),
+  ]);
+  const firmware = firmwareResult.status === 'fulfilled' ? firmwareResult.value : null;
+  const wifi = wifiResult.status === 'fulfilled' ? wifiResult.value : null;
+  const details = [];
+  if (firmware) details.push(`Firmware ${firmware.version}`);
+  if (wifi) details.push(wifi.ipv4_address || 'no network address');
+  document.querySelector('#device-status').textContent = details.length ? details.join(' · ') : 'Device information unavailable';
   const diagnostics = document.querySelector('#wifi');
   diagnostics.replaceChildren();
-  for (const [label, value] of [['Connected', wifi.connected ? 'Yes' : 'No'], ['RSSI', `${wifi.rssi_dbm} dBm`], ['Channel', wifi.channel], ['Security', wifi.authentication]]) {
+  const records = wifi
+    ? [['Connected', wifi.connected ? 'Yes' : 'No'], ['RSSI', `${wifi.rssi_dbm} dBm`], ['Channel', wifi.channel], ['Security', wifi.authentication]]
+    : [['Status', 'Unavailable']];
+  for (const [label, value] of records) {
     const group = document.createElement('div');
     const term = document.createElement('dt'); term.textContent = label;
     const detail = document.createElement('dd'); detail.textContent = value;
@@ -82,9 +117,16 @@ async function load() {
   }
 }
 
-document.querySelector('#reload-settings').addEventListener('click', () => load().catch(error => {
-  summary.textContent = `Could not load settings: ${error.message}`;
-}));
+/** Loads independent page regions while retaining useful partial results. */
+async function load() {
+  status.textContent = '';
+  await Promise.all([
+    loadConfiguration().catch(error => { summary.textContent = `Could not load settings: ${error.message}`; }),
+    loadDeviceDetails(),
+  ]);
+}
+
+document.querySelector('#reload-settings').addEventListener('click', () => load());
 document.querySelector('#add-setting').addEventListener('click', () => {
   row({key: '', value: ''}, true);
   updateState();
@@ -101,12 +143,58 @@ document.querySelector('#settings-form').addEventListener('submit', async event 
       const response = await fetch(api.configuration, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(record)});
       if (!response.ok) throw new Error(await response.text());
     }
-    await load();
+    await loadConfiguration();
     status.textContent = `${records.length} change${records.length === 1 ? '' : 's'} saved`;
   } catch (error) { status.textContent = `Save failed: ${error.message}`; }
 });
 
-load().catch(error => {
-  document.querySelector('#device-status').textContent = `Connection failed: ${error.message}`;
-  summary.textContent = `Could not load settings: ${error.message}`;
+/** Uploads one selected firmware image with progress and explicit confirmation. */
+function upload(form) {
+  const file = form.querySelector('.update-file').files[0];
+  const progress = form.querySelector('progress');
+  const message = form.querySelector('.update-status');
+  const button = form.querySelector('button[type="submit"]');
+  const kind = form.dataset.kind;
+  if (!file) return;
+  if (!window.confirm(`Install ${file.name} as the new ${kind}? The ESP32 will restart.`)) return;
+
+  const data = new FormData();
+  data.append(form.dataset.field, file, file.name);
+  const request = new XMLHttpRequest();
+  request.open('POST', form.dataset.endpoint, true);
+  request.timeout = 120000;
+  button.disabled = true;
+  progress.value = 0;
+  message.textContent = `Uploading ${file.name}…`;
+  request.upload.onprogress = event => {
+    if (!event.lengthComputable) return;
+    progress.value = Math.round((event.loaded / event.total) * 100);
+  };
+  request.onload = () => {
+    if (request.status >= 200 && request.status < 300) {
+      progress.value = 100;
+      message.textContent = `${kind} installed. Waiting for the ESP32 to restart…`;
+      return;
+    }
+    button.disabled = false;
+    message.textContent = `Install failed: ${request.responseText || `HTTP ${request.status}`}`;
+  };
+  request.onerror = () => {
+    button.disabled = false;
+    message.textContent = 'Install failed: connection error';
+  };
+  request.ontimeout = () => {
+    button.disabled = false;
+    message.textContent = 'Install failed: request timed out';
+  };
+  request.send(data);
+}
+
+document.querySelectorAll('.update-card').forEach(form => {
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    upload(form);
+  });
 });
+
+load();

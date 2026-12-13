@@ -84,6 +84,12 @@ TEST_CASE(cfg_030_missing_sd_key_appends_after_a_required_line_boundary) {
                std::string("other=x\nkey value\n"));
 }
 
+TEST_CASE(cfg_030_sd_rewrite_discards_a_suffix_without_a_comment) {
+    REQUIRE_EQ(firmware::core::rewrite_sd_configuration(
+                   "key old suffix without comment\n", "key", "new value"),
+               std::string("key new value\n"));
+}
+
 TEST_CASE(cfg_031_sd_set_writes_unlinks_and_renames_even_if_unlink_fails) {
     LiveConfiguration live;
     FakeConfigurationSetPort port;

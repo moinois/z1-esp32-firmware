@@ -41,6 +41,7 @@
 #include "core/web/multipart_extractor.hpp"
 #include "core/web/multipart_policy.hpp"
 #include "core/connectivity/wifi_statistics.hpp"
+#include "core/configuration/configuration_syntax.hpp"
 #include "application/update/direct_application_update.hpp"
 #include "application/update/direct_web_volume_update.hpp"
 #include "wlan_event_adapter.hpp"
@@ -69,8 +70,8 @@ namespace {
 
 constexpr char tag[] = "HTTP";
 constexpr std::size_t maximum_configuration_request_size = 1024U;
-constexpr std::size_t maximum_configuration_key_size = 128U;
-constexpr std::size_t maximum_configuration_value_size = 512U;
+constexpr std::size_t maximum_configuration_key_size = 63U;
+constexpr std::size_t maximum_configuration_value_size = 255U;
 constexpr std::uint32_t live_stream_task_stack_size = 4096U;
 constexpr UBaseType_t live_stream_task_priority = 4U;
 constexpr std::uint32_t live_arbiter_task_stack_size = 4096U;
@@ -780,7 +781,13 @@ bool valid_configuration_field(std::string_view value, std::size_t maximum) {
            value.find('\n') == std::string_view::npos;
 }
 
-// Sends the current MAINBOARD namespace as a JSON array of key/value records.
+// Reports whether one source line is a human-readable configuration comment.
+bool configuration_comment(std::string_view line) {
+    const std::size_t first = line.find_first_not_of(" \t");
+    return first != std::string_view::npos && line[first] == '#';
+}
+
+// Sends every persisted config.txt setting as a JSON array of key/value records.
 esp_err_t configuration_get_handler(httpd_req_t* request) {
     ConfigurationFileStore store;
     cJSON* root = cJSON_CreateObject();
@@ -790,11 +797,14 @@ esp_err_t configuration_get_handler(httpd_req_t* request) {
         httpd_resp_set_status(request, "500 Internal Server Error");
         return httpd_resp_sendstr(request, "Configuration allocation failed");
     }
-    for (const auto& entry : store.get_all("")) {
+    for (const std::string& line : store.read_lines()) {
+        if (configuration_comment(line)) continue;
+        const auto entry = firmware::core::parse_sd_config_line(line);
+        if (!entry.has_value()) continue;
         cJSON* item = cJSON_CreateObject();
         if (item == nullptr ||
-            cJSON_AddStringToObject(item, "key", entry.key.c_str()) == nullptr ||
-            cJSON_AddStringToObject(item, "value", entry.value.c_str()) == nullptr) {
+            cJSON_AddStringToObject(item, "key", entry->key.c_str()) == nullptr ||
+            cJSON_AddStringToObject(item, "value", entry->value.c_str()) == nullptr) {
             cJSON_Delete(item);
             cJSON_Delete(root);
             httpd_resp_set_status(request, "500 Internal Server Error");
@@ -814,7 +824,7 @@ esp_err_t configuration_get_handler(httpd_req_t* request) {
     return result;
 }
 
-// Updates one MAINBOARD setting from a bounded JSON key/value request.
+// Updates one raw config.txt setting from a bounded JSON key/value request.
 esp_err_t configuration_post_handler(httpd_req_t* request) {
     if (request->content_len <= 0 ||
         request->content_len >
@@ -850,7 +860,7 @@ esp_err_t configuration_post_handler(httpd_req_t* request) {
     const std::string setting_key(key->valuestring);
     const std::string setting_value(value->valuestring);
     cJSON_Delete(root);
-    if (!ConfigurationFileStore{}.set("", setting_key, setting_value)) {
+    if (!ConfigurationFileStore{}.set_raw_key(setting_key, setting_value)) {
         httpd_resp_set_status(request, "500 Internal Server Error");
         return httpd_resp_sendstr(request, "Configuration update failed");
     }

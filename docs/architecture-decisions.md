@@ -542,17 +542,25 @@ rotating log remains independent.
 
 The product requires browser-based configuration, while the normative web
 volume already supports independent SPIFFS replacement through `/updateffs`.
-Configuration entries are dynamic and namespaced in `/config.txt`; duplicating
-a fixed field list in JavaScript would drift as firmware settings evolve.
+Configuration entries are dynamic in `/sd/config.txt`; duplicating a fixed
+field list in JavaScript would drift as firmware settings evolve.
 
 ### Decision
 
 Build `webui/` into the `spiffs` partition on every ESP-IDF build and retain
 `build/spiffs.bin` as a separately installable artifact. The UI retrieves the
-current MAINBOARD namespace through `GET /api/config` and updates one setting
-per `POST /api/config` JSON request. Keys and values are bounded and must not
-contain line endings. Target persistence continues through the existing
-`ConfigurationFileStore`, including CFG-031 unlink-before-rename behavior.
+raw persisted settings through `GET /api/config` and updates one complete key
+per `POST /api/config` JSON request. Human-readable lines whose first non-space
+character is `#` are not exposed as settings. Keys and values use the persisted
+parser's 63- and 255-byte bounds and must not contain line endings. Target
+persistence continues through the existing raw-key `ConfigurationFileStore`
+path, including CFG-030 suffix handling and CFG-031 unlink-before-rename
+behavior.
+
+Settings are the default tab. A separate firmware/Web UI tab uploads an ESP32
+application image to `/update` or the matching-partition-table `spiffs.bin` to
+`/updateffs`. Both actions show transfer progress and require explicit browser
+confirmation because a successful update restarts the ESP32.
 
 The first LAN release adds no separate HTTP authentication. This matches the
 existing unauthenticated update, diagnostics, camera, TCP, USB, and BLUFI

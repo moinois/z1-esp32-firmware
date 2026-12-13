@@ -151,11 +151,14 @@ std::string rewrite_sd_configuration(std::string_view content,
                    is_ascii_whitespace(line[value_start])) {
                 ++value_start;
             }
-            std::size_t suffix_start = value_start;
-            while (suffix_start < line.size() &&
-                   !is_ascii_whitespace(line[suffix_start]) &&
-                   line[suffix_start] != '#') {
-                ++suffix_start;
+            std::size_t suffix_start = line.size();
+            if (line.find('#', value_start) != std::string_view::npos) {
+                suffix_start = value_start;
+                while (suffix_start < line.size() &&
+                       !is_ascii_whitespace(line[suffix_start]) &&
+                       line[suffix_start] != '#') {
+                    ++suffix_start;
+                }
             }
             rewritten.append(key);
             rewritten.push_back(line[delimiter]);

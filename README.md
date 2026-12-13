@@ -374,11 +374,11 @@ interval are included only at the suffix lengths permitted by BWF-002. Clients
 must therefore discover the device by its `MK_` identity rather than require
 the service UUID to be present in every advertisement.
 
-- The default SPIFFS image includes the browser-based configuration interface
-  and its configuration and diagnostics APIs. Target HIL covers installation,
-  asset delivery, configuration reload/update/persistence, and API errors;
-  automated cross-browser visual and accessibility verification remains under
-  `PROJ-WEBUI-001`.
+- The default SPIFFS image includes the browser-based configuration interface,
+  direct `/sd/config.txt` editing, and a separate firmware/Web UI update tab.
+  Target HIL covers installation, asset delivery, configuration
+  reload/update/persistence, and API errors; automated cross-browser visual and
+  accessibility verification remains under `PROJ-WEBUI-001`.
 
 Most deterministic behavior and target compositions listed above are
 implemented, host-tested where portable, and target-built. Physical Z1 evidence

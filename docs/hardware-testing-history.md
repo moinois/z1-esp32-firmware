@@ -1703,11 +1703,35 @@ passed with zero skips and zero `FAIL` entries in
 `build/hil/z1-webui-alt-release-readonly-85c156c.json`.
 
 The current compatibility boundary remains explicit: port 81 refuses the
-alternative frontend's control WebSocket, port 82 `/stream` returns HTTP 404,
-and port 82 `/ws_video` accepts the WebSocket upgrade. The installed static
-site is valid reference material, but it is not yet a complete machine-control
-frontend. Both available browser-automation paths were unavailable in the host
-session, so this run adds no visual-rendering evidence. No application image or
-controller firmware was installed, and no motion command was sent. After the
-final check, Z1 mains power was disabled, held off for at least ten seconds,
-and the Shelly reported the output off at 0 W.
+alternative bundle's control WebSocket, port 82 `/stream` returns HTTP 404,
+and port 82 `/ws_video` accepts the WebSocket upgrade. Subsequent source
+inspection established that the default `index.html` identifies itself as
+`Tank` and preloads game-oriented health, movement, firing, image, and audio
+assets. Only the standalone, unlinked `update.html` is Z1-specific. The bundle
+therefore remains useful evidence for static-file and update transport behavior
+but is not a suitable machine-control UI reference. Both available
+browser-automation paths were unavailable in the host session, so this run adds
+no visual-rendering evidence. No application image or controller firmware was
+installed, and no motion command was sent. After the final check, Z1 mains
+power was disabled, held off for at least ten seconds, and the Shelly reported
+the output off at 0 W.
+
+## Raw configuration UI and integrated updates (2026-12-13)
+
+Read-only inspection of the physical Z1 downloaded the 5,778-byte installed
+`/sd/config.txt` without printing its values. It contained 84 parsed setting
+records and 55 comment or blank records, while the prior namespaced
+`GET /api/config` implementation returned an empty settings array. This proved
+that the Web UI's `MAINBOARD_` assumption did not represent the installed
+configuration.
+
+The API now enumerates raw persisted settings, omits human-readable `#` comment
+lines, and updates or appends complete keys through the existing CFG-030 raw
+rewrite path. The default Settings tab remains separate from a new firmware/Web
+UI tab for `/update` and `/updateffs`. Source-structure tests verify the tab
+relationships, persisted parser bounds, explicit multipart fields, progress
+transport, and browser confirmation. Host C++ tests and the Python tooling suite
+passed, and a clean release-target build produced both application and SPIFFS
+images with the application retaining 8% of its smallest OTA slot. The revised
+images were not installed in this source/build-only stage, so no target-runtime
+or visual claim is made here.

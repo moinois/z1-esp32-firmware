@@ -1,8 +1,22 @@
-# `webui-alt` expected API
+# `webui-alt` investigation boundary
 
-This document records the API expected by the ignored `webui-alt` frontend
-extracted from its bundled JavaScript. It describes client expectations only;
-it is not a normative addition to the public firmware specification.
+This document records the source-inspection and target-serving boundary for the
+ignored `webui-alt` tree. It is not a normative addition to the public firmware
+specification and is not a design reference for the tracked Web UI.
+
+## Classification
+
+The archive combines two unrelated pieces:
+
+- the default `index.html` is titled `Tank` and loads a bundled application with
+  health, movement, firing, player, and match resources;
+- the standalone `update.html` is Z1-specific and calls the existing firmware
+  identity, application-update, and SPIFFS-update endpoints.
+
+No link from the Tank index to `update.html` was found. The previously observed
+port-81 and port-82 behavior therefore describes the bundled Tank client, not a
+missing Z1 machine-control frontend contract. The archive remains potentially
+copyrighted, ignored, and unsuitable for public distribution.
 
 ## Origin and ports
 
@@ -16,9 +30,8 @@ scheme:
 | Stream endpoint | `http(s)://HOST:82/stream` | Port 82, `/stream` currently returns 404 |
 | Video WebSocket | `ws(s)://HOST:82/ws_video` | Port 82, available and returns `101 Switching Protocols` |
 
-The port-81 URL is not a fallback: it is constructed explicitly and is used by
-the main control connection. A client therefore cannot operate fully against a
-firmware image that exposes only port 80 and port 82.
+The port-81 URL is not a fallback: it is constructed explicitly by the Tank
+bundle. Its absence does not establish a requirement for the Z1 firmware.
 
 ## Port 81 control WebSocket
 
@@ -30,18 +43,16 @@ heartbeat and sends the JSON text message:
 {"ReqData":true}
 ```
 
-The bundled code also uses the connection for machine/control messages and
-expects text messages that it parses as JSON. The exact command vocabulary is
-runtime-driven by the UI and should be captured from browser network logs before
-implementing a compatibility adapter. The current firmware does not expose
-this listener, so those control requests cannot be tested against the target.
+The bundled code also uses the connection for game-state messages and expects
+text messages that it parses as JSON. The current firmware does not expose this
+listener, and no compatibility adapter is planned from this archive.
 
 ## Port 82 stream endpoint
 
 The frontend constructs a normal HTTP URL to `/stream`. It expects a successful
 HTTP response containing stream data. The current firmware returns `404 Not
-Found` for this path; therefore this part of the alternative UI is currently
-incompatible.
+Found` for this path. This is a Tank bundle mismatch, not an open Z1 Web UI
+requirement.
 
 ## Port 82 video WebSocket
 
@@ -57,10 +68,9 @@ image/blob, and creates an object URL for display. The frontend enables
 automatic reconnect (five attempts, three-second interval) and does not enable
 heartbeat on this video connection.
 
-The current firmware accepts the handshake on port 82 and therefore satisfies
-the transport-level part of this expectation. Whether the returned binary
-frames match the Maker frontend's image format requires a camera/recording
-fixture and is not established by the handshake alone.
+The current firmware accepts the handshake on port 82. The coincident endpoint
+name and successful upgrade do not establish that the Tank client is intended
+for, or compatible with, the Z1.
 
 ## Static resources
 
@@ -99,10 +109,10 @@ checks showed:
 - port 82 `/stream`: HTTP 404;
 - port 82 `/ws_video`: WebSocket 101.
 
-Consequently, the remaining compatibility gaps are the absent port-81 control
-WebSocket and the missing port-82 `/stream` route. The installed files and
-static site are therefore valid reference material, but the alternative UI is
-not yet a fully functional machine-control frontend. Browser automation was
-unavailable in the validation session, so no visual-rendering claim is made.
-These findings do not alter the normative specification or the default `webui`
-build.
+These observations validate static serving and the update transport only. They
+do not create compatibility gaps for port 81 or `/stream`, and the Tank bundle
+will not be used as a machine-control frontend reference. The Z1-specific
+`update.html` behavior has instead been implemented in a dedicated tab in the
+tracked `webui`. Browser automation was unavailable in the validation session,
+so no visual-rendering claim is made. These findings do not alter the normative
+specification.

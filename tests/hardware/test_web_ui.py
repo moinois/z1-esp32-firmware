@@ -45,9 +45,9 @@ def test_installed_configuration_ui_assets(tcp_host: str) -> None:
     """Requires the packaged HTML, CSS, and JavaScript to be served verbatim."""
 
     for path, expected_type, marker in (
-        ("/", "text/html", b"Current mainboard settings are loaded from the device"),
+        ("/", "text/html", b"Firmware and Web UI updates"),
         ("/app.css", "text/css", b".setting-kind"),
-        ("/app.js", "application/javascript", b"existing setting"),
+        ("/app.js", "application/javascript", b"loadConfiguration"),
     ):
         status, content_type, body = _request(tcp_host, "GET", path)
         assert status == 200
@@ -92,7 +92,11 @@ def test_configuration_api_reads_validates_and_persists(
     """Updates one fixture setting and restores the prior configuration bytes."""
 
     assert os.environ["Z1_ALLOW_MUTATION"] == "1"
-    fixture = b"# HIL web configuration\nMAINBOARD_HILVALUE=before\n"
+    fixture = (
+        b"### HIL web configuration\n"
+        b"HILVALUE before\n"
+        b"UNCHANGED keep # retained comment\n"
+    )
     try:
         original = download_file(protocol_client, "/sd/config.txt")
     except FileTransferError:
@@ -102,9 +106,10 @@ def test_configuration_api_reads_validates_and_persists(
         status, content_type, body = _request(tcp_host, "GET", "/api/config")
         assert status == 200
         assert content_type == "application/json"
-        assert {item["key"]: item["value"] for item in json.loads(body)["settings"]}[
-            "HILVALUE"
-        ] == "before"
+        settings = {item["key"]: item["value"] for item in json.loads(body)["settings"]}
+        assert settings["HILVALUE"] == "before"
+        assert settings["UNCHANGED"] == "keep"
+        assert "###" not in settings
 
         request = json.dumps({"key": "HILVALUE", "value": "after"}).encode()
         status, content_type, body = _request(
@@ -112,7 +117,16 @@ def test_configuration_api_reads_validates_and_persists(
         )
         assert (status, content_type, body) == (200, "application/json", b'{"ok":true}')
         stored = download_file(protocol_client, "/sd/config.txt")
-        assert b"MAINBOARD_HILVALUE=after" in stored
+        assert b"HILVALUE after\n" in stored
+        assert b"UNCHANGED keep # retained comment\n" in stored
+
+        added = json.dumps({"key": "WEB.ADDED", "value": "new value"}).encode()
+        status, content_type, body = _request(
+            tcp_host, "POST", "/api/config", added, "application/json"
+        )
+        assert (status, content_type, body) == (200, "application/json", b'{"ok":true}')
+        stored = download_file(protocol_client, "/sd/config.txt")
+        assert stored.endswith(b"WEB.ADDED new value\n")
 
         invalid = json.dumps({"key": "HILVALUE", "value": "bad\nline"}).encode()
         status, _, body = _request(
