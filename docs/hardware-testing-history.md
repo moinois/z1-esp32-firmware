@@ -1898,3 +1898,27 @@ run adds target-runtime asset and API evidence but no visual interaction
 evidence. After the target had remained on for more than ten seconds, the
 Shelly outlet was switched off and left off for at least ten seconds; its final
 status reported `output=false` and 0.0 W.
+
+## Community Controller version compatibility correction (2026-12-13)
+
+Source inspection found that the combined `version` response used packet type
+`0x83`, while STAT-009 requires type `0x90`. The installed Community
+Controller treats `0x83` as a file-transfer `LOAD_CHUNK` and `0x90` as a normal
+console line. Its version expression accepts the controller prefix `2.3.1c`
+from the complete community identity `2.3.1c.0.1.13c`; the community marker was
+therefore not the compatibility fault. Commit `2aa5916` corrected the response
+type and changed deterministic and HIL expectations to reject the former
+`0x83` behavior.
+
+The live release aggregate was 1,509,104 bytes with SHA-256
+`bc92a30b9534754ee7d14ad8e9f103c4937e02d67c695a54ddd961d36d07ab90`.
+After the user installed it and observed target recovery, the focused read-only
+TCP report `build/hil/z1-version-console-2aa5916.json` recorded zero `FAIL`, one
+`PASS`, and no skips while requiring the type-`0x90` combined version response,
+idle status, and diagnostic data. The Community Controller log then recorded
+both `model = Z1, 3, 1, 0` and `version = 2.3.1c.0.1.13c`.
+
+The user additionally confirmed that jogging moved the physical machine again,
+and the client log recorded the corresponding jog commands. This is manual
+machine-behavior evidence for the restored end-to-end command path; the focused
+HIL run itself remained read-only and did not issue motion commands.
