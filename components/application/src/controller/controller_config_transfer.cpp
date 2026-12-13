@@ -11,8 +11,8 @@ namespace firmware::application {
 namespace {
 
 constexpr std::size_t minimum_remaining_space = 80U;
-constexpr std::size_t maximum_unmodified_record_size = 64U;
-constexpr std::size_t truncated_record_size = maximum_unmodified_record_size - 1U;
+constexpr std::size_t maximum_untruncated_record_size = 64U;
+constexpr std::size_t truncated_record_size = maximum_untruncated_record_size - 1U;
 
 // Reports whether a chunk is selectable as controller configuration content.
 bool eligible_record(const ControllerConfigurationRead& read) {
@@ -23,14 +23,21 @@ bool eligible_record(const ControllerConfigurationRead& read) {
     return text.back() == '\n' || read.observed_end_of_file;
 }
 
-// Applies the controller's maximum-length transformation to one record.
+// Normalizes the LPC delimiter and applies its maximum-length transformation.
 core::ByteVector transform_record(const core::ByteVector& record) {
-    if (record.size() <= maximum_unmodified_record_size) {
-        return record;
+    core::ByteVector transformed;
+    if (record.size() <= maximum_untruncated_record_size) {
+        transformed = record;
+    } else {
+        transformed.assign(record.begin(),
+                           record.begin() + truncated_record_size);
+        transformed.push_back('\n');
     }
-    core::ByteVector transformed(record.begin(),
-                                 record.begin() + truncated_record_size);
-    transformed.push_back('\n');
+    const auto delimiter =
+        std::find(transformed.begin(), transformed.end(), '=');
+    if (delimiter != transformed.end()) {
+        *delimiter = ' ';
+    }
     return transformed;
 }
 

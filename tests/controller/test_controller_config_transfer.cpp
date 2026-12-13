@@ -157,6 +157,22 @@ TEST_CASE(lpccfg_003_index_two_skips_two_eligible_records) {
                ByteVector({0U, 0U, 0U, 2U, 't', 'h', 'r', 'e', 'e', '\n', '\n'}));
 }
 
+TEST_CASE(lpccfg_004_equals_delimiter_is_normalized_for_the_lpc_parser) {
+    ControllerConfigTransfer transfer;
+    FakeConfigPort port;
+    port.chunks = std::vector<ByteVector>{
+        bytes("USER_SETTING_START=true\t\t# note=a\n")};
+    transfer.handle(geometry(), port);
+
+    transfer.handle({0xD3U, {0U, 0U, 0U, 1U}}, port);
+
+    ByteVector expected{0U, 0U, 0U, 1U};
+    const auto normalized =
+        bytes("USER_SETTING_START true\t\t# note=a\n\n");
+    expected.insert(expected.end(), normalized.begin(), normalized.end());
+    REQUIRE_EQ(port.sent.back().payload, expected);
+}
+
 TEST_CASE(lpccfg_004_long_reads_use_first_63_bytes_then_lf_without_nul) {
     ControllerConfigTransfer transfer;
     FakeConfigPort port;
