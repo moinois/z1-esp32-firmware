@@ -1307,4 +1307,23 @@ origin-aware dispatch from `Pending fixture` to `Partial`; their narrower
 set/persistence, fault-injection, electrical, packet-level, and streamed-play
 boundaries remain open. Shelly output was verified off at 0 W after the run.
 
+## Corrected runtime packet-type physical closure (2026-12-13)
+
+Post-run inspection of retained JSON reports found that the earlier runtime
+rerun was false-green: its fixture selected implementation type `0x83` while
+[RUN-002] requires `0x90`. Commit `89b9581` changes serial-number, wall-clock,
+and runtime-command responses to `0x90` and makes the HIL assertion reject a
+matching payload on any other type. Regression coverage explicitly retains an
+unrelated LPC `ok\n` frame while rejecting the former `0x83` response.
+
+The release image with SHA-256
+`12f53a534c869e6e813731905410190c9ac9af5d32b97ecd225685216ae50375`
+was installed through one HTTP OTA attempt. The target reboot and TCP return
+were observed. Fail-first inspection of
+`build/hil/z1-runtime-packet-type-89b9581.json` found zero `FAIL` entries and
+one `PASS`. The complete read-only TCP rerun retained at
+`build/hil/z1-readonly-tcp-89b9581.json` likewise found zero `FAIL` entries,
+44 `PASS`, and seven declared-fixture `SKIP` entries. The Z1 was then powered
+off, and the Shelly reported output disabled at 0 W.
+
 [RUN-002]: https://github.com/f355/esp32_cnc_spec/blob/main/10-runtime-and-can.md#run-002

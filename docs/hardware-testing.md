@@ -202,6 +202,18 @@ Write a machine-readable report with:
 python3 -m pytest tests/hardware --hil-report build/hil-results.json
 ```
 
+Review the generated JSON by filtering for `FAIL` before interpreting any
+other status or a later report:
+
+```sh
+python3 tools/check_hil_report.py build/hil-results.json
+```
+
+The command lists failed test IDs first and exits nonzero when at least one
+`status == "FAIL"` entry exists. Inspect those entries' `detail` fields before
+classifying their cause. A later clean report does not alter an earlier report;
+each retained JSON file remains independent audit evidence.
+
 Tests using the `hil_evidence` fixture add their raw observations to the same
 report. The physical controller suite records request and response frame types,
 payloads in hexadecimal and ASCII, and elapsed time per read.
