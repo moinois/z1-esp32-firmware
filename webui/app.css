@@ -138,7 +138,7 @@ dialog form { padding:24px; }
 dialog p { color:#9eb0b5; line-height:1.5; }
 .dialog-actions { flex-wrap:wrap; align-items:center; }
 #unlock-dialog .dialog-actions button { flex:1 1 190px; }
-#reset-dialog .dialog-actions button { flex:1 1 180px; }
+#reset-dialog .dialog-actions button,#upload-dialog .dialog-actions button { flex:1 1 180px; }
 .empty-state { padding:24px; border:1px dashed #33454c; border-radius:10px; color:#9eb0b5; text-align:center; }
 .update-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:16px; margin-top:22px; }
 .update-card { display:grid; gap:14px; padding:18px; border:1px solid #2a3940; border-radius:12px; background:#0b1114; }

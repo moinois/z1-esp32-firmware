@@ -1027,6 +1027,19 @@ function updateUploadAvailability(form) {
   button.disabled = uploading || !fileInput.files[0];
 }
 
+/** Confirms a binary installation with the same in-page modal style as Reset. */
+function uploadChoice(fileName, kind) {
+  const dialog = document.querySelector('#upload-dialog');
+  document.querySelector('#upload-dialog-title').textContent = `Install ${kind}`;
+  document.querySelector('#upload-dialog-message').textContent =
+    `Install ${fileName} as the new ${kind}? The ESP32 will restart and this page will disconnect temporarily.`;
+  dialog.returnValue = 'cancel';
+  return new Promise(resolve => {
+    dialog.addEventListener('close', () => resolve(dialog.returnValue === 'install'), {once: true});
+    dialog.showModal();
+  });
+}
+
 /** Bounds one restart probe so a stale browser connection cannot stall polling. */
 async function restartProbe(probe, timeoutMilliseconds = 2000) {
   const controller = new AbortController();
@@ -1105,7 +1118,7 @@ async function upload(form) {
   const button = form.querySelector('button[type="submit"]');
   const kind = form.dataset.kind;
   if (!file) return;
-  if (!window.confirm(`Install ${file.name} as the new ${kind}? The ESP32 will restart.`)) return;
+  if (!await uploadChoice(file.name, kind)) return;
   form.dataset.uploading = 'true';
   updateUploadAvailability(form);
 
