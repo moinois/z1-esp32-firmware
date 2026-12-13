@@ -16,7 +16,7 @@ endurance characterization are classified separately in
 
 | Actionability | Rows |
 |---|---:|
-| Existing physical evidence with a firmware-relevant residual | 7 |
+| Existing physical evidence with a firmware-relevant residual | 3 |
 | No qualifying physical evidence yet | 6 |
 
 ## Current Z1 and ordinary host interaction
@@ -25,10 +25,7 @@ These residuals can be exercised with the available machine and ordinary host
 interfaces. Mutating tests must retain their existing safety and restoration
 gates.
 
-- [CFG-030--CFG-034 configuration updates](physical-verification-evidence.md#phys-050)
-- [RUN-021--RUN-023 wall-clock setting and side effects](physical-verification-evidence.md#phys-112a)
 - [PROJ-WEBUI-001 configuration web interface](physical-verification-evidence.md#phys-148)
-- [RUN-021--RUN-023 wall-clock set target adapter](physical-verification-evidence.md#phys-180a)
 - [PLAY-019--PLAY-020 streamed-play goto exchange](physical-verification-evidence.md#phys-099)
 - [DIAG-030 aggregate header diagnostics](physical-verification-evidence.md#phys-131)
 - [DIAG-031 persisted update recovery diagnostics](physical-verification-evidence.md#phys-132)
@@ -43,4 +40,3 @@ normal Wi-Fi, DHCP, access-point, or BLE observer in addition to the Z1.
 
 - [NET-004 startup AP channel selection](physical-verification-evidence.md#phys-055)
 - [APCFG-003--APCFG-004 saved SoftAP startup application](physical-verification-evidence.md#phys-057a)
-- [APCMD-001--APCMD-007 SoftAP commands](physical-verification-evidence.md#phys-058a)

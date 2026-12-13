@@ -1632,3 +1632,43 @@ review confirms the specified no-op subtypes. Repeating the same physical
 envelope for every deterministic dispatch branch would not add a firmware
 boundary. No controller firmware was updated and no machine motion was
 commanded.
+
+## Recoverable configuration, wall-clock, and SoftAP closure (2026-12-13)
+
+Release commit `3a06cfd` was rebuilt before installation. The raw ESP32
+application was 1,503,264 bytes (`0x16f020`) with SHA-256
+`ae78bd3a5bf964074da22dd0ef2b21ea0ecc939bec86f8b0abda4334200cf331` and
+left `0x20fe0` bytes, 8 percent, free in the `0x190000` OTA slot. The aggregate
+package SHA-256 was
+`852c6f961026b3b7ea3d25a97571c223003801fb276cf12a8840ea03a7f0675c`.
+Only the raw application was installed through `/update`; the exact success
+response, service disappearance, and TCP recovery were observed. No controller
+firmware or SPIFFS image was installed. Post-OTA identity and controller
+integration passed 2/2 with zero `FAIL` entries in
+`build/hil/z1-post-ota-identity-3a06cfd.json`, reporting controller `2.3.1c`,
+ESP `0.1.13c`, stable idle status, and diagnostics without a motion command.
+
+Three recoverable HIL transactions then passed with zero `FAIL` entries:
+
+- `build/hil/z1-partials-config-3a06cfd.json` verified exact malformed and
+  unknown-source replies, retained simultaneous raw-key updates from two TCP
+  clients, no residual temporary file, and byte-identical restoration of the
+  installed 5,778-byte configuration;
+- `build/hil/z1-partials-wall-clock-3a06cfd.json` set Unix second
+  1,797,167,007 silently, read back 1,797,167,008, captured the exact
+  `APP_FILE` marker, kept the existing first-boot value immutable, and restored
+  the previous serial-log representation;
+- `build/hil/z1-partials-softap-observer-3a06cfd.json` used the distinct ESP32
+  observer at `192.168.8.119` to see the selected target at `192.168.8.236` as
+  WPA2-protected, absent after disable, and open after password clear plus
+  enable, then restored the original settings and configuration bytes.
+
+The first SoftAP invocation was intentionally retained as
+`build/hil/z1-partials-softap-observer-attempt1-skip-3a06cfd.json`: it made no
+mutation because the local profile had not declared `Z1_HIL_AP=1`. The explicit
+capability was added to the ignored local HIL configuration before the passing
+rerun. The external observation closes the command-driven radio transition
+residual, while saved-state RF behavior across startup and direct startup
+channel observation remain open under APCFG-003--APCFG-004 and NET-004.
+After the final run, Z1 mains power was disabled, held off for at least ten
+seconds, and the Shelly reported the output off at 0 W.
