@@ -1755,3 +1755,20 @@ unavailable, and the revision's recoverable configuration mutation was not run
 without separate approval. No controller firmware or motion command was sent.
 Z1 was then left off for at least ten seconds, and the Shelly reported the
 output disabled at 0 W.
+
+With separate approval, the installed 5,778-byte `/sd/config.txt` was first
+copied to an ignored local backup with SHA-256
+`e0cbda0a3caecf93453fa966cb12cf4850fdc6e544bb77b298be469abc628af2`.
+The focused mutation HIL then replaced it with a fixture, enumerated raw keys
+while excluding a `#` heading, updated an existing value, retained an unrelated
+inline comment, appended a new value containing a space, and rejected a
+newline-bearing value. Its `finally` path restored the original bytes.
+
+The run passed 1/1 with zero `FAIL` entries in
+`build/hil/z1-config-ui-mutation-40edc57.json`. An independent post-test
+download matched the backup byte for byte and by SHA-256; `/sd/config.tmp` and
+all three fixture keys were absent, while the API again enumerated 84 settings.
+This closes target mutation and restoration for the revision but not visual
+browser interaction, which remained unavailable in the session. No motion or
+controller update occurred, and Z1 was again left off for at least ten seconds
+with the Shelly reporting 0 W.
