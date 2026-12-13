@@ -12,6 +12,7 @@ from tests.hardware.hil_config import (
     CONFIGURABLE_KEYS,
     expected_firmware_version_text,
     load_hil_environment,
+    native_usb_fixture_enabled,
     parse_hil_config,
 )
 
@@ -63,6 +64,22 @@ class HilConfigTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "must be 0 or 1"):
             expected_firmware_version_text({"Z1_HIL_COMMUNITY_VERSION": "yes"})
+
+    def test_explicit_network_target_requires_matching_usb_declaration(self) -> None:
+        self.assertFalse(native_usb_fixture_enabled({"Z1_HIL_HOST": "cnc.away"}))
+        self.assertFalse(
+            native_usb_fixture_enabled(
+                {"Z1_HIL_HOST": "cnc.away", "Z1_HIL_USB": "0"}
+            )
+        )
+        self.assertTrue(
+            native_usb_fixture_enabled(
+                {"Z1_HIL_HOST": "cnc.away", "Z1_HIL_USB": "1"}
+            )
+        )
+        self.assertTrue(native_usb_fixture_enabled({"Z1_HIL_TRANSPORT": "usb"}))
+        with self.assertRaisesRegex(ValueError, "must be 0 or 1"):
+            native_usb_fixture_enabled({"Z1_HIL_USB": "yes"})
 
     def test_missing_default_is_not_an_error(self) -> None:
         path = Path("/definitely/missing/z1-hil-config.env")

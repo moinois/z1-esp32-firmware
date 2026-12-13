@@ -39,6 +39,7 @@ CONFIGURABLE_KEYS = frozenset(
         "Z1_HIL_STATIC_ASSET",
         "Z1_HIL_STATIC_ASSET_TIMEOUT",
         "Z1_HIL_TRANSPORT",
+        "Z1_HIL_USB",
         "Z1_HIL_USB_RESET",
         "Z1_HIL_WIFI_PASSWORD",
         "Z1_HIL_WIFI_SSID",
@@ -79,6 +80,22 @@ def expected_firmware_version_text(
     return configured.reported_text(
         community=configured.community if profile is None else profile == "1"
     )
+
+
+def native_usb_fixture_enabled(
+    environment: MutableMapping[str, str] | None = None,
+) -> bool:
+    """Returns whether native USB belongs to the selected HIL target."""
+
+    target_environment = os.environ if environment is None else environment
+    declared = target_environment.get("Z1_HIL_USB")
+    if declared not in {None, "0", "1"}:
+        raise ValueError("Z1_HIL_USB must be 0 or 1")
+    if declared is not None:
+        return declared == "1"
+    if target_environment.get("Z1_HIL_TRANSPORT", "auto").lower() == "usb":
+        return True
+    return not bool(target_environment.get("Z1_HIL_HOST"))
 
 
 def _parse_value(raw: str, *, path: Path, line_number: int) -> str:

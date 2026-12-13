@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import os
-import re
 
 import pytest
 
+from tests.hardware.hil_config import expected_firmware_version_text
 from tests.hardware.hil_protocol import GENERAL_COMMAND, SINGLE_COMMAND
 
 
@@ -28,6 +28,8 @@ def _payload_for(frames, frame_type: int) -> bytes:
 def _version_payload(protocol_client) -> bytes:
     """Ignores retained output until the normative text response arrives."""
 
+    prefix = b"version = "
+    suffix = b"." + expected_firmware_version_text().encode("ascii") + b"\n"
     observed = []
     for _ in range(2):
         observed.extend(
@@ -38,7 +40,9 @@ def _version_payload(protocol_client) -> bytes:
                 item.payload
                 for item in observed
                 if item.frame_type == 0x83
-                and re.fullmatch(rb"version = \d+(?:\.\d+)+\n", item.payload)
+                and item.payload.startswith(prefix)
+                and item.payload.endswith(suffix)
+                and 0 < len(item.payload) - len(prefix) - len(suffix) < 64
             ),
             None,
         )
@@ -62,7 +66,11 @@ def test_physical_controller_reports_version_status_and_diagnostics(
 
     _require_physical_controller()
     version = _version_payload(protocol_client)
-    assert re.fullmatch(rb"version = \d+(?:\.\d+)+\n", version), version
+    expected_suffix = (
+        b"." + expected_firmware_version_text().encode("ascii") + b"\n"
+    )
+    assert version.startswith(b"version = ")
+    assert version.endswith(expected_suffix)
 
     status = _payload_for(
         protocol_client.exchange(SINGLE_COMMAND, b"?", 5.0), 0x81

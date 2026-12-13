@@ -12,7 +12,10 @@ from typing import Any, Dict, Iterator, List
 
 import pytest
 
-from tests.hardware.hil_config import load_hil_environment
+from tests.hardware.hil_config import (
+    load_hil_environment,
+    native_usb_fixture_enabled,
+)
 from tests.hardware.hil_protocol import (
     ProtocolClient,
     TcpProtocolClient,
@@ -121,6 +124,15 @@ def usb_device() -> Iterator[Any]:
     """Provides a fresh handle because USB-reset tests invalidate old handles."""
 
     global _native_usb_seen
+    try:
+        usb_enabled = native_usb_fixture_enabled()
+    except ValueError as error:
+        pytest.fail(str(error))
+    if not usb_enabled:
+        pytest.skip(
+            "native USB is not declared for the selected network target; "
+            "set Z1_HIL_USB=1 only when it is the same device"
+        )
     device, reason = find_native_usb_device()
     if device is None and _native_usb_seen:
         deadline = time.monotonic() + 15.0
