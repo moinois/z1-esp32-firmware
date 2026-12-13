@@ -128,7 +128,7 @@ TEST_CASE(run_041_to_042_sys_time_reads_persisted_values_and_formats_utc) {
                std::vector<std::string>({
                    "sys-time-data = 2025/01/02 03:04,123,45\n"}));
     REQUIRE_EQ(port.completed_operations, 1U);
-    REQUIRE_EQ(port.response_types, std::vector<std::uint8_t>({0x83U}));
+    REQUIRE_EQ(port.response_types, std::vector<std::uint8_t>({0x90U}));
 }
 
 TEST_CASE(run_041_to_042_missing_or_unreadable_values_use_required_fallbacks) {

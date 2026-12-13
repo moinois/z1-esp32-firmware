@@ -32,12 +32,23 @@ _RUNTIME_RESPONSE = re.compile(
 )
 
 
-def _response(frames) -> bytes:
-    """Returns addressed text replies without unrelated controller broadcasts."""
+def _runtime_response(frames, pattern: re.Pattern[bytes]) -> bytes:
+    """Returns one normative runtime response despite unrelated broadcasts."""
 
-    return b"".join(
-        frame.payload for frame in frames if frame.frame_type == 0x83
+    matching = [
+        frame for frame in frames if pattern.fullmatch(frame.payload)
+    ]
+    assert matching, [
+        (hex(frame.frame_type), frame.payload) for frame in frames
+    ]
+    assert len(matching) == 1, [
+        (hex(frame.frame_type), frame.payload) for frame in matching
+    ]
+    assert matching[0].frame_type == 0x90, (
+        f"runtime response used {matching[0].frame_type:#04x}, expected 0x90",
+        matching[0].payload,
     )
+    return matching[0].payload
 
 
 def _directory_snapshot(client, path: bytes) -> bytes:
@@ -52,6 +63,7 @@ def _directory_snapshot(client, path: bytes) -> bytes:
 
 @pytest.mark.hardware
 @pytest.mark.readonly
+@pytest.mark.requirement("RUN-002")
 @pytest.mark.requirement("RUN-010")
 @pytest.mark.requirement("RUN-011")
 @pytest.mark.requirement("RUN-012")
@@ -62,8 +74,9 @@ def _directory_snapshot(client, path: bytes) -> bytes:
 def test_runtime_and_serial_reads(protocol_client, hil_evidence) -> None:
     """Validates exact read replies without exposing the stored serial value."""
 
-    serial = _response(
-        protocol_client.exchange(GENERAL_COMMAND, b"sn-get", 4.0)
+    serial = _runtime_response(
+        protocol_client.exchange(GENERAL_COMMAND, b"sn-get", 4.0),
+        _SERIAL_RESPONSE,
     )
     serial_match = _SERIAL_RESPONSE.fullmatch(serial)
     assert serial_match, serial
@@ -72,15 +85,17 @@ def test_runtime_and_serial_reads(protocol_client, hil_evidence) -> None:
     runtimes: list[tuple[int, int]] = []
     timestamps: list[str] = []
     for _ in range(2):
-        clock = _response(
-            protocol_client.exchange(GENERAL_COMMAND, b"time", 4.0)
+        clock = _runtime_response(
+            protocol_client.exchange(GENERAL_COMMAND, b"time", 4.0),
+            _CLOCK_RESPONSE,
         )
         clock_match = _CLOCK_RESPONSE.fullmatch(clock)
         assert clock_match, clock
         clocks.append(int(clock_match.group(1)))
 
-        runtime = _response(
-            protocol_client.exchange(GENERAL_COMMAND, b"sys-time", 4.0)
+        runtime = _runtime_response(
+            protocol_client.exchange(GENERAL_COMMAND, b"sys-time", 4.0),
+            _RUNTIME_RESPONSE,
         )
         runtime_match = _RUNTIME_RESPONSE.fullmatch(runtime)
         assert runtime_match, runtime

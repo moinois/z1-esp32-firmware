@@ -81,7 +81,7 @@ TEST_CASE(run_020_exact_time_command_returns_current_seconds) {
 
     clock.handle("time");
 
-    REQUIRE_EQ(port.response_types, std::vector<std::uint8_t>({0x83U}));
+    REQUIRE_EQ(port.response_types, std::vector<std::uint8_t>({0x90U}));
     REQUIRE_EQ(port.responses,
                std::vector<std::string>({"time = 1234\r\n"}));
     REQUIRE(port.set_seconds.empty());

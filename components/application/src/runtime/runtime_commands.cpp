@@ -90,7 +90,7 @@ bool RuntimeCommandService::valid_shape(
 }
 
 void RuntimeCommandService::respond(std::string_view payload) {
-    port_.send_response(core::protocol::text_response, payload);
+    port_.send_response(core::protocol::console_message, payload);
 }
 
 }  // namespace firmware::application

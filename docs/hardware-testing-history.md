@@ -1246,12 +1246,13 @@ this investigation, and the Shelly output was verified off after every run.
 ## Installed-image runtime and configuration closure (2026-12-13)
 
 The corrected release image was installed through one HTTP OTA attempt without
-USB. It retained the community identity `0.1.13c`. Strict TCP HIL then passed
-exact `time` and slash-form `sys-time` responses, serial readback, raw
+USB. It retained the community identity `0.1.13c`. Strict TCP HIL then reported
+passes for exact `time` and slash-form `sys-time` payloads, serial readback, raw
 `config-get sd SD_OK`, downloaded-file MD5 verification, and byte identity of
-the existing `/sd/config.txt`. The response fixture selects the normative
-console frame type because unrelated controller broadcasts may legally arrive
-on the same TCP connection; its exact payload assertions were not relaxed.
+the existing `/sd/config.txt`. A later post-run audit found that the response
+fixture selected type `0x83`, while [RUN-002] requires `0x90` for the runtime
+commands. The payload and transport observations remain valid, but those
+runtime PASS results do not establish packet-type conformance.
 
 The physical controller regression passed 4/4 read-only cases on the corrected
 image. A broader `readonly and not usb` run reached 32 passes and 11 declared
@@ -1279,14 +1280,23 @@ The machine received no motion, reset, file mutation, update, or destructive
 command. The machine-readable report is retained at
 `build/hil/z1-readonly-tcp-20261213.json`.
 
-The passes cover BLE/BLUFI identity, GATT, error recovery, exact wire replies,
-and protected status; HTTP identity, diagnostics, error paths, both WebSocket
-upgrades, and concurrent requests; physical camera detection, JPEG streaming,
-disconnect recovery, and client preemption; controller identity, status,
+The reported passes cover BLE/BLUFI identity, GATT, error recovery, exact wire
+replies, and protected status; HTTP identity, diagnostics, error paths, both
+WebSocket upgrades, and concurrent requests; physical camera detection, JPEG
+streaming, disconnect recovery, and client preemption; controller identity, status,
 diagnostics, ordinary LPC forwarding, alternating reads, and four concurrent
 TCP readers; SD listing, configuration download, and MD5; runtime and Wi-Fi
 reads; SoftAP queries; TCP framing, capacity, concurrency, and slot reuse; UDP
 discovery; and installed web assets.
+
+A post-run audit invalidated the runtime-and-serial node as conformance
+evidence: it filtered for the implementation's type `0x83` even though
+[RUN-002] requires `0x90`. The other 43 pass results are unaffected. The HIL
+assertion now finds each exact runtime payload independently of unrelated LPC
+broadcasts and then requires type `0x90`. The services were corrected to emit
+`0x90`; 862 portable tests, 97 Python tests plus 11 subtests, and a fresh
+ESP32-S3 release build pass. Physical closure requires installing that image
+and rerunning the corrected read-only node.
 
 The seven skips were intentional and explicit: three mock-camera cases, one
 mock-controller case, one CAN fixture case, one preview case without a selected
@@ -1296,3 +1306,5 @@ composition, TCP connection-capacity, physical controller forwarding, and TCP
 origin-aware dispatch from `Pending fixture` to `Partial`; their narrower
 set/persistence, fault-injection, electrical, packet-level, and streamed-play
 boundaries remain open. Shelly output was verified off at 0 W after the run.
+
+[RUN-002]: https://github.com/f355/esp32_cnc_spec/blob/main/10-runtime-and-can.md#run-002

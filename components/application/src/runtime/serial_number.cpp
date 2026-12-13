@@ -1,5 +1,6 @@
 /** @file @brief Implements serial-number syntax, immutable persistence, and exact responses. */
 #include "application/runtime/serial_number.hpp"
+#include "core/protocol/protocol_constants.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -19,7 +20,6 @@ constexpr std::size_t maximum_serial_length = 32U;
 constexpr std::uint8_t first_printable_ascii = 0x20U;
 constexpr std::uint8_t last_printable_ascii = 0x7EU;
 constexpr std::uint32_t operation_wait_milliseconds = 200U;
-constexpr std::uint8_t runtime_response_type = 0x83U;
 
 // Reports whether one byte is ASCII whitespace accepted around commands.
 bool ascii_whitespace(char character) {
@@ -122,7 +122,7 @@ void SerialNumberService::handle_set(std::string_view command) {
 }
 
 void SerialNumberService::respond(std::string_view payload) {
-    port_.send_response(runtime_response_type, payload);
+    port_.send_response(core::protocol::console_message, payload);
 }
 
 }  // namespace firmware::application

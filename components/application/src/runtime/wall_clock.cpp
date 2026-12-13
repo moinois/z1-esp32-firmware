@@ -1,5 +1,6 @@
 /** @file @brief Implements exact time queries, positive decimal parsing, and clock logs. */
 #include "application/runtime/wall_clock.hpp"
+#include "core/protocol/protocol_constants.hpp"
 
 #include <charconv>
 #include <cstddef>
@@ -14,7 +15,6 @@ namespace {
 constexpr std::string_view time_prefix = "time";
 constexpr std::string_view diagnostic_tag = "APP_FILE";
 constexpr std::int32_t zero_microseconds = 0;
-constexpr std::uint8_t runtime_response_type = 0x83U;
 
 // Reports whether one byte is accepted ASCII whitespace.
 bool ascii_whitespace(char character) {
@@ -57,7 +57,7 @@ WallClockService::WallClockService(WallClockPort& port) : port_(port) {}
 
 void WallClockService::handle(std::string_view command) {
     if (command == time_prefix) {
-        port_.send_response(runtime_response_type,
+        port_.send_response(core::protocol::console_message,
                             std::string("time = ") +
                                 std::to_string(port_.unix_seconds()) + "\r\n");
         return;

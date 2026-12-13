@@ -113,7 +113,7 @@ TEST_CASE(run_010_and_012_sn_get_maps_all_read_results_and_exact_key) {
                std::vector<std::string>(5U, "machine_sn"));
     REQUIRE_EQ(port.completed_operations, 5U);
     REQUIRE_EQ(port.response_types,
-               std::vector<std::uint8_t>(5U, 0x83U));
+               std::vector<std::uint8_t>(5U, 0x90U));
 }
 
 TEST_CASE(run_013_to_014_sn_set_validates_shape_length_and_bytes_before_busy) {
