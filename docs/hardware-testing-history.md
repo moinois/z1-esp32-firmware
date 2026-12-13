@@ -1735,3 +1735,23 @@ passed, and a clean release-target build produced both application and SPIFFS
 images with the application retaining 8% of its smallest OTA slot. The revised
 images were not installed in this source/build-only stage, so no target-runtime
 or visual claim is made here.
+
+After explicit approval, application image
+`7834701d04cad72ac649173fa475f25ced0aa357a14cd12a79427126ac31389d`
+and release SPIFFS image
+`a734271abdac750d8d9db6a4904501a5092bc3018801d2307f47f93884c719d5`
+were installed sequentially through `/update` and `/updateffs`. Both endpoints
+returned their exact success responses, and the TCP service was observed to
+disappear and return after each scheduled restart. The application continued
+to report community version `0.1.13c`; after the application update,
+`GET /api/config` returned a settings array containing all 84 parsed installed
+records instead of the previous empty namespace result.
+
+After the SPIFFS update, `index.html`, `app.css`, and `app.js` matched the
+committed source byte for byte. The focused installed-asset HIL passed 1/1 with
+zero `FAIL` entries in
+`build/hil/z1-config-ui-readonly-40edc57.json`. Browser automation remained
+unavailable, and the revision's recoverable configuration mutation was not run
+without separate approval. No controller firmware or motion command was sent.
+Z1 was then left off for at least ten seconds, and the Shelly reported the
+output disabled at 0 W.
