@@ -1802,3 +1802,71 @@ existing duplicates of `COORDINATE.ANCHOR1_X`, `COORDINATE.ANCHOR1_Y`, and
 key. No configuration value, application image, controller firmware, or motion
 command was changed. Automated visual interaction remains unverified, and Z1
 was deliberately left powered for user inspection.
+
+## Raw-file API and update recovery closure (2026-12-13)
+
+The raw editor was extended with byte-preserving `GET /api/config/raw` and
+validated full-file `POST /api/config/raw` behavior. Validation reuses the SD
+configuration parser and additionally rejects physical lines that would be
+ignored, split, or truncated. The main HTTP listener now explicitly reserves
+ten handler slots for all ten routes; the video listener reserves two. The
+ESP32 aggregate validator now reads the checksum from the final byte of the
+next 16-byte-aligned ESP-IDF image block rather than from padding immediately
+after the last segment.
+
+The final release application was 1,503,776 bytes with 8 percent of the
+smallest OTA partition free. Its SHA-256 was
+`a3ff149c92e95af4f50a752c21dca27bd5cb96cbc1eef4b0f7d4051ef45ab818`;
+the app-only aggregate was
+`9b8592a3c952789a239b37d9f563aa7e4abaa60c1d62b8293433b69d29bff077`;
+and the 720,896-byte SPIFFS image was
+`2c8bda39feef773e9f713b9794829b634ce6ac0a3578d49a537d8cf399841160`.
+The complete host C++ suite, 112 Python tooling tests, 95 Python subtests, and
+the release ESP32-S3 build passed.
+
+Retained preliminary reports preserve two source-grounded defects and one
+fixture transport race. The first SPIFFS uploads in
+`build/hil/z1-raw-config-spiffs-install-a50f93a.json` and
+`build/hil/z1-raw-config-spiffs-install-post-capacity-fix-295e7f2.json`
+failed because the installed application had exhausted ESP-IDF's default URI
+handler capacity, leaving `/updateffs` unregistered. The ordinary aggregate in
+`build/hil/z1-aggregate-app-recovery-295e7f2.json` was then rejected because
+the installed validator treated the first post-segment padding byte as the
+checksum. ESP-IDF source inspection and a portable regression test established
+the aligned checksum layout.
+
+An ignored executable-equivalent bridge image retained the valid aligned
+checksum and appended SHA-256 while duplicating the checksum into legacy
+padding. It allowed the corrected validator and route capacity to be installed
+without changing executable segment bytes. The target rebooted and consumed
+the package, but
+`build/hil/z1-aggregate-app-recovery-bridge-ec87ed4.json` retained a `FAIL`
+because the first file query immediately after observed recovery received a
+TCP reset. A fresh client then proved the package absent and the corrected
+application active. The HIL fixture now retries only those bounded post-reboot
+transport failures; a present package or unexpected target error still fails
+immediately.
+
+The final ordinary artifacts produced five independent reports with zero
+`FAIL` entries:
+
+- `build/hil/z1-raw-config-spiffs-install-recovered-ec87ed4.json` installed the
+  release web volume and observed the specified reboot;
+- `build/hil/z1-raw-config-app-reinstall-ec87ed4.json` installed the ordinary
+  release application through `/update`;
+- `build/hil/z1-config-ui-readonly-ec87ed4.json` verified the installed UI and
+  legacy MIME behavior;
+- `build/hil/z1-config-ui-mutation-ec87ed4.json` exercised raw validation,
+  structured saves, duplicate convergence, comment retention, and restoration;
+- `build/hil/z1-aggregate-app-recovery-ec87ed4.json` uploaded and installed the
+  ordinary app-only aggregate, observed outage and recovery, and proved exact
+  removal of `/sd/firmware.bin` through a fresh connection.
+
+After the final reboots, all four served Web UI resources matched their source
+files byte for byte. The restored 5,778-byte `/sd/config.txt` still matched its
+pre-test SHA-256
+`e0cbda0a3caecf93453fa966cb12cf4850fdc6e544bb77b298be469abc628af2`;
+`/sd/config.tmp` and all fixture keys were absent. Browser automation remained
+unavailable, so this adds no visual interaction evidence. No motion command or
+controller update was sent. Z1 remained powered at the user's request for
+manual inspection.

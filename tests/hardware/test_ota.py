@@ -18,7 +18,11 @@ from tests.hardware.hil_file_transfer import (
     download_file,
     upload_file,
 )
-from tests.hardware.hil_protocol import GENERAL_COMMAND, ProtocolClient
+from tests.hardware.hil_protocol import (
+    GENERAL_COMMAND,
+    ProtocolClient,
+    TcpProtocolClient,
+)
 
 
 def _require_absent_update_package(client: ProtocolClient) -> None:
@@ -30,6 +34,32 @@ def _require_absent_update_package(client: ProtocolClient) -> None:
         assert str(error) == "Error: failed to open file [/sd/firmware.bin]!"
         return
     pytest.fail("refusing to overwrite existing /sd/firmware.bin")
+
+
+def _wait_for_absent_update_package(
+    tcp_host: str,
+    *,
+    timeout_seconds: float = 10.0,
+    poll_interval_seconds: float = 0.25,
+) -> None:
+    """Requires package removal through a fresh stable post-reboot client."""
+
+    deadline = time.monotonic() + timeout_seconds
+    last_error: OSError | RuntimeError | None = None
+    while time.monotonic() < deadline:
+        current = TcpProtocolClient(tcp_host)
+        try:
+            _require_absent_update_package(current)
+            return
+        except (OSError, RuntimeError) as error:
+            last_error = error
+        finally:
+            current.close()
+        time.sleep(poll_interval_seconds)
+    pytest.fail(
+        "target did not provide a stable package-removal check after reboot: "
+        f"{last_error}"
+    )
 
 
 @pytest.mark.hardware
@@ -65,10 +95,8 @@ def test_aggregate_application_package_can_be_installed(
     restored = wait_for_protocol_service_restart(
         protocol_client, tcp_host, timeout_seconds=60.0
     )
-    try:
-        _require_absent_update_package(restored)
-    finally:
-        restored.close()
+    restored.close()
+    _wait_for_absent_update_package(tcp_host)
 
 
 @pytest.mark.hardware
