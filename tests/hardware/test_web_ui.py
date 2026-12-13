@@ -42,13 +42,14 @@ def _request(
 @pytest.mark.http
 @pytest.mark.requirement("WEB-011")
 def test_installed_configuration_ui_assets(tcp_host: str) -> None:
-    """Requires the packaged HTML, CSS, and JavaScript to be served verbatim."""
+    """Requires the packaged Web UI assets to be served with legacy MIME rules."""
 
     for path, expected_type, marker in (
         ("/", "text/html", b"Firmware and Web UI updates"),
         ("/app.css", "text/css", b".settings-table"),
         ("/app.js", "application/javascript", b"Camera Settings"),
-        ("/settings-schema.json", "text/plain", b'"value": "14"'),
+        # WEB-012 uses substring matching, so `.json` matches `.js` first.
+        ("/settings-schema.json", "application/javascript", b'"value": "14"'),
     ):
         status, content_type, body = _request(tcp_host, "GET", path)
         assert status == 200

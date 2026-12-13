@@ -1772,3 +1772,33 @@ This closes target mutation and restoration for the revision but not visual
 browser interaction, which remained unavailable in the session. No motion or
 controller update occurred, and Z1 was again left off for at least ten seconds
 with the Shelly reporting 0 W.
+
+## Schema-driven settings UI installation (2026-12-13)
+
+Commit `3be39cd` added the compact grouped settings table and an 81-key JSON
+schema containing user-facing labels, descriptions, types, units, labeled
+fixed values, and source-grounded numeric bounds. Its 720,896-byte release
+SPIFFS image had SHA-256
+`1dceb372ae25466d322ed683a8c573f13c213ec44a14190874e61034acaa93c1`.
+After explicit approval, only that web-volume image was installed through
+`/updateffs`; the exact success response and controller-TCP disappearance and
+return passed 1/1 with zero `FAIL` entries in
+`build/hil/z1-settings-schema-install-3be39cd.json`.
+
+The first installed-asset run exposed an incorrect test expectation rather
+than a target defect. The server returned `application/javascript` for
+`settings-schema.json`, as required by WEB-012 because its ordered substring
+rule matches `.js` within `.json`. The retained
+`build/hil/z1-settings-schema-assets-attempt1-fail-3be39cd.json` records that
+finding. After correcting only the HIL expectation, the final read-only run
+passed 1/1 with zero `FAIL` entries in
+`build/hil/z1-settings-schema-assets-3be39cd.json`.
+
+Installed `index.html`, `app.css`, `app.js`, and `settings-schema.json` then
+matched the commit byte for byte. The live configuration API returned 84
+records representing 81 unique keys; the three additional records were
+existing duplicates of `COORDINATE.ANCHOR1_X`, `COORDINATE.ANCHOR1_Y`, and
+`WIFI.MACHINE_NAME`. The schema covered all 81 unique keys with no unknown
+key. No configuration value, application image, controller firmware, or motion
+command was changed. Automated visual interaction remains unverified, and Z1
+was deliberately left powered for user inspection.
