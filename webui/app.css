@@ -19,6 +19,7 @@ section { padding:24px; border:1px solid #26343a; border-radius:18px; background
 .section-heading { justify-content:space-between; align-items:center; }
 .heading-actions { flex-shrink:0; }
 .advanced-toggle { display:flex; align-items:center; gap:9px; min-height:40px; padding:0 12px; color:#b8c5c8; background:#111a1e; border:1px solid #33454c; border-radius:8px; cursor:pointer; font-size:.72rem; }
+.advanced-toggle[hidden] { display:none; }
 .advanced-toggle input { width:auto; margin:0; accent-color:#65d6c4; }
 .advanced-toggle span { white-space:nowrap; }
 .settings-views { width:max-content; margin:22px 0 0; padding:4px; gap:4px; border:1px solid #2a3940; border-radius:10px; background:#0b1114; }

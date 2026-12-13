@@ -29,6 +29,7 @@ class WebUiSourceTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.html = (ROOT / "webui" / "index.html").read_text(encoding="utf-8")
+        cls.css = (ROOT / "webui" / "app.css").read_text(encoding="utf-8")
         cls.javascript = (ROOT / "webui" / "app.js").read_text(encoding="utf-8")
         cls.schema = json.loads(
             (ROOT / "webui" / "settings-schema.json").read_text(encoding="utf-8")
@@ -83,6 +84,11 @@ class WebUiSourceTests(unittest.TestCase):
         self.assertIn("appendSubgroup", self.javascript)
         self.assertIn("advanced settings hidden", self.javascript)
         self.assertIn("advancedMode.addEventListener('change', updateState)", self.javascript)
+        self.assertIn(".advanced-toggle[hidden] { display:none; }", self.css)
+        self.assertIn(
+            "advancedMode.closest('.advanced-toggle').hidden = nextView !== 'table'",
+            self.javascript,
+        )
 
     def test_settings_schema_defines_user_labels_types_and_constraints(self) -> None:
         self.assertEqual(self.schema["version"], 3)
