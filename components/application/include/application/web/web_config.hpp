@@ -19,6 +19,7 @@ struct HttpServerConfig {
     std::uint16_t port;
     std::uint16_t control_port;
     std::size_t maximum_open_sockets;
+    std::size_t maximum_uri_handlers;
     std::size_t backlog;
     std::uint32_t receive_wait_seconds;
     std::uint32_t send_wait_seconds;
@@ -33,10 +34,10 @@ struct HttpServerConfig {
 };
 
 inline constexpr HttpServerConfig main_http_server{
-    80U, 32768U, 10U, 5U, 5U, 5U, true, false, false, true,
+    80U, 32768U, 10U, 10U, 5U, 5U, 5U, true, false, false, true,
     false, false, false, false};
 inline constexpr HttpServerConfig video_http_server{
-    82U, 32764U, 7U, 5U, 5U, 10U, false, false, false, true,
+    82U, 32764U, 7U, 2U, 5U, 5U, 10U, false, false, false, true,
     false, false, false, false};
 
 /// Groups mount and on-flash format settings for the independent web volume.

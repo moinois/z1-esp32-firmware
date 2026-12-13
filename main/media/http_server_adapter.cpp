@@ -1400,6 +1400,7 @@ httpd_config_t make_config(
     config.server_port = policy.port;
     config.ctrl_port = policy.control_port;
     config.max_open_sockets = policy.maximum_open_sockets;
+    config.max_uri_handlers = policy.maximum_uri_handlers;
     config.backlog_conn = policy.backlog;
     config.recv_wait_timeout = policy.receive_wait_seconds;
     config.send_wait_timeout = policy.send_wait_seconds;

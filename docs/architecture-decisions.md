@@ -567,6 +567,12 @@ rejected save returns status `invalid`, a one-based physical line number, and
 the reason without changing the active file. Transport or persistence failures
 return status `error` and never claim that the file was saved.
 
+The main HTTP server reserves ten URI-handler slots for its ten registered
+routes, including both raw configuration routes and both update routes. The
+video server reserves two slots for its two WebSocket routes. This overrides
+ESP-IDF's lower default so adding the raw API cannot silently prevent later
+update handlers from registering.
+
 Settings are the default tab. A separate firmware/Web UI tab uploads an ESP32
 application image to `/update` or the matching-partition-table `spiffs.bin` to
 `/updateffs`. Both actions show transfer progress and require explicit browser
