@@ -22,6 +22,19 @@ core::Frame make_machine_unlock_frame();
 /** Builds the controller command that raises Z to its configured clearance. */
 core::Frame make_machine_safe_z_frame();
 
+/** Builds the controller-native homing command. */
+core::Frame make_machine_home_frame();
+
+/** Builds the line-feed-terminated controller reboot command. */
+core::Frame make_machine_reset_frame();
+
+/** Reports whether homing is safe to admit for the newest observed state. */
+bool machine_home_available(bool connected, std::string_view state,
+                            bool transfer_active);
+
+/** Reports whether a controller reboot can be admitted. */
+bool machine_reset_available(bool connected, bool transfer_active);
+
 /** Builds the controller's read-only machine-model query. */
 core::Frame make_machine_model_query_frame();
 

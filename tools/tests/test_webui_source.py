@@ -100,7 +100,7 @@ class WebUiSourceTests(unittest.TestCase):
     def test_alarm_unlock_requires_a_choice_and_idle_before_safe_z(self) -> None:
         unlock = self.document.with_attribute("id", "unlock-machine")[0]
         self.assertIn("unlock-machine", unlock["class"])
-        self.assertIn("hidden", unlock)
+        self.assertNotIn("hidden", unlock)
         self.assertTrue(self.document.with_attribute("id", "unlock-dialog"))
         self.assertIn("Unlock only", self.html)
         self.assertIn("Unlock and move Z to safe location", self.html)
@@ -110,6 +110,20 @@ class WebUiSourceTests(unittest.TestCase):
         self.assertIn("waitForMachineIdle()", self.javascript)
         self.assertIn("currentMachineState === 'Idle'", self.javascript)
         self.assertIn("Z was not moved", self.javascript)
+
+    def test_bottom_machine_actions_include_home_unlock_and_confirmed_reset(self) -> None:
+        actions = self.document.with_attribute("class", "machine-actions")[0]
+        self.assertIsNotNone(actions)
+        self.assertTrue(self.document.with_attribute("id", "home-machine"))
+        self.assertTrue(self.document.with_attribute("id", "unlock-machine"))
+        self.assertTrue(self.document.with_attribute("id", "reset-machine"))
+        self.assertTrue(self.document.with_attribute("id", "reset-dialog"))
+        self.assertIn("The current machine state will be lost", self.html)
+        self.assertIn("{action: 'home'}", self.javascript)
+        self.assertIn("{action: 'reset'}", self.javascript)
+        self.assertIn("machine.home_available === true", self.javascript)
+        self.assertIn("machine.reset_available === true", self.javascript)
+        self.assertIn("resetDialog.showModal()", self.javascript)
 
     def test_configuration_fields_match_persisted_parser_limits(self) -> None:
         key = self.document.with_attribute("class", "key")[0]

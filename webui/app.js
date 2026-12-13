@@ -16,8 +16,11 @@ const machineStateElement = document.querySelector('#machine-state');
 const machineConnection = document.querySelector('#machine-connection');
 const controlStatus = document.querySelector('#control-status');
 const jogButtons = [...document.querySelectorAll('.jog-button')];
+const homeButton = document.querySelector('#home-machine');
 const unlockButton = document.querySelector('#unlock-machine');
 const unlockDialog = document.querySelector('#unlock-dialog');
+const resetButton = document.querySelector('#reset-machine');
+const resetDialog = document.querySelector('#reset-dialog');
 const coordinateSystemElement = document.querySelector('#coordinate-system');
 const positionElements = Object.freeze({
   x: document.querySelector('#position-x'),
@@ -550,9 +553,10 @@ function applyMachineStatus(machine) {
   machineConnection.textContent = connected ? 'Controller connected' : 'Waiting for controller status';
   const jogAvailable = connected && machine.jog_available === true;
   jogButtons.forEach(button => { button.disabled = !jogAvailable; });
+  homeButton.disabled = !(connected && machine.home_available === true);
   const unlockAvailable = connected && machine.unlock_available === true;
-  unlockButton.hidden = !unlockAvailable;
   unlockButton.disabled = !unlockAvailable || unlockSequenceActive;
+  resetButton.disabled = !(connected && machine.reset_available === true);
   const workPosition = connected && machine?.work_position && typeof machine.work_position === 'object'
     ? machine.work_position
     : {};
@@ -785,6 +789,14 @@ document.querySelector('#emergency-stop').addEventListener('click', () => {
   );
 });
 
+homeButton.addEventListener('click', () => {
+  sendMachineControl(
+    {action: 'home'},
+    'Starting the homing cycle…',
+    'Homing accepted',
+  );
+});
+
 unlockButton.addEventListener('click', () => {
   unlockDialog.returnValue = 'cancel';
   unlockDialog.showModal();
@@ -792,6 +804,19 @@ unlockButton.addEventListener('click', () => {
 unlockDialog.addEventListener('close', () => {
   if (unlockDialog.returnValue === 'unlock') unlockMachine(false);
   if (unlockDialog.returnValue === 'safe-z') unlockMachine(true);
+});
+
+resetButton.addEventListener('click', () => {
+  resetDialog.returnValue = 'cancel';
+  resetDialog.showModal();
+});
+resetDialog.addEventListener('close', () => {
+  if (resetDialog.returnValue !== 'reset') return;
+  sendMachineControl(
+    {action: 'reset'},
+    'Scheduling machine restart…',
+    'Restart accepted; the controller will reboot in about three seconds',
+  );
 });
 
 document.querySelector('#table-view-button').addEventListener('click', () => switchSettingsView('table'));

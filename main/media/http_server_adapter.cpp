@@ -846,21 +846,34 @@ bool add_machine_model(cJSON* root,
                                           std::string(name).c_str()) != nullptr);
 }
 
+bool machine_control_transfer_active();
+
 // Sends controller availability and the newest retained machine state.
 esp_err_t machine_get_handler(httpd_req_t* request) {
     const auto observed = observed_machine_status();
     const auto model_identifier =
         shared_controller_snapshots().latest_model_identifier();
     const bool connected = observed.connected;
+    const bool transfer_active = machine_control_transfer_active();
+    const bool controls_available = !transfer_active;
     const auto& status = observed.status;
     cJSON* root = cJSON_CreateObject();
     if (root == nullptr ||
         cJSON_AddBoolToObject(root, "connected", connected) == nullptr ||
         cJSON_AddStringToObject(root, "state", status.state.c_str()) == nullptr ||
         cJSON_AddBoolToObject(root, "jog_available",
-                              connected && status.state == "Idle") == nullptr ||
+                              connected && controls_available &&
+                                  status.state == "Idle") == nullptr ||
         cJSON_AddBoolToObject(root, "unlock_available",
-                              connected && status.state == "Alarm") == nullptr ||
+                              connected && controls_available &&
+                                  status.state == "Alarm") == nullptr ||
+        cJSON_AddBoolToObject(root, "home_available",
+                              firmware::application::machine_home_available(
+                                  connected, status.state,
+                                  transfer_active)) == nullptr ||
+        cJSON_AddBoolToObject(root, "reset_available",
+                              firmware::application::machine_reset_available(
+                                  connected, transfer_active)) == nullptr ||
         !add_machine_model(root, model_identifier) ||
         !add_position(root, "machine_position", status.machine_position) ||
         !add_position(root, "work_position", status.work_position) ||
@@ -952,6 +965,19 @@ esp_err_t machine_post_handler(httpd_req_t* request) {
         frame = firmware::application::make_machine_model_query_frame();
     } else if (action_name == "emergency-stop") {
         frame = firmware::application::make_machine_emergency_stop_frame();
+    } else if (action_name == "home") {
+        const auto [connected, state] = observed_machine_state();
+        const bool transfer_active = machine_control_transfer_active();
+        if (!firmware::application::machine_home_available(
+                connected, state, transfer_active)) {
+            cJSON_Delete(root);
+            httpd_resp_set_status(request, "409 Conflict");
+            const char* reason = transfer_active
+                                     ? "Home is unavailable during controller transfer"
+                                     : "Home requires an observed Idle or Alarm state";
+            return httpd_resp_sendstr(request, reason);
+        }
+        frame = firmware::application::make_machine_home_frame();
     } else if (action_name == "unlock") {
         const auto [connected, state] = observed_machine_state();
         if (!connected || state != "Alarm") {
@@ -978,6 +1004,19 @@ esp_err_t machine_post_handler(httpd_req_t* request) {
             return httpd_resp_sendstr(request, "Safe Z is unavailable during controller transfer");
         }
         frame = firmware::application::make_machine_safe_z_frame();
+    } else if (action_name == "reset") {
+        const bool connected = observed_machine_state().first;
+        const bool transfer_active = machine_control_transfer_active();
+        if (!firmware::application::machine_reset_available(
+                connected, transfer_active)) {
+            cJSON_Delete(root);
+            httpd_resp_set_status(request, "409 Conflict");
+            const char* reason = transfer_active
+                                     ? "Reset is unavailable during controller transfer"
+                                     : "Reset requires an observed controller connection";
+            return httpd_resp_sendstr(request, reason);
+        }
+        frame = firmware::application::make_machine_reset_frame();
     } else if (action_name == "jog") {
         cJSON* axis = cJSON_GetObjectItemCaseSensitive(root, "axis");
         cJSON* direction = cJSON_GetObjectItemCaseSensitive(root, "direction");

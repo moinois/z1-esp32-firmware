@@ -1,6 +1,7 @@
 /** @file @brief Implements strict browser-control command construction. */
 #include "application/web/machine_control.hpp"
 
+#include "application/controller/controller_command_frames.hpp"
 #include "core/protocol/protocol_constants.hpp"
 
 #include <array>
@@ -53,6 +54,24 @@ core::Frame make_machine_unlock_frame() {
 
 core::Frame make_machine_safe_z_frame() {
     return general_command("M496.6");
+}
+
+core::Frame make_machine_home_frame() {
+    return general_command("$H");
+}
+
+core::Frame make_machine_reset_frame() {
+    return controller_reset_command();
+}
+
+bool machine_home_available(bool connected, std::string_view state,
+                            bool transfer_active) {
+    return connected && !transfer_active &&
+           (state == "Idle" || state == "Alarm");
+}
+
+bool machine_reset_available(bool connected, bool transfer_active) {
+    return connected && !transfer_active;
 }
 
 core::Frame make_machine_model_query_frame() {

@@ -30,7 +30,6 @@
             <span class="machine-state-label">State</span>
             <strong id="machine-state" class="machine-state" data-state="unknown">Connecting…</strong>
             <span id="machine-connection">Waiting for controller status</span>
-            <button id="unlock-machine" type="button" class="unlock-machine" hidden>Unlock machine</button>
           </div>
         </div>
         <div class="position-panel" aria-live="polite">
@@ -84,6 +83,11 @@
           </button>
         </div>
         <p class="control-safety">Jog controls are enabled only after the ESP32 has received an <strong>Idle</strong> state from the controller. Emergency stop remains available independently.</p>
+        <div class="machine-actions" aria-label="Machine actions">
+          <button id="home-machine" type="button" class="machine-action" disabled>Home</button>
+          <button id="unlock-machine" type="button" class="machine-action unlock-machine" disabled>Unlock</button>
+          <button id="reset-machine" type="button" class="machine-action reset-machine" disabled>Reset</button>
+        </div>
         <p id="control-status" class="control-status" role="status"></p>
       </section>
     </div>
@@ -193,6 +197,16 @@
       <div class="dialog-actions">
         <button value="unlock">Unlock only</button>
         <button value="safe-z" class="secondary">Unlock and move Z to safe location</button>
+        <button value="cancel" class="secondary">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="reset-dialog">
+    <form method="dialog">
+      <h2>Reset machine</h2>
+      <p>Are you sure you want to restart the machine? The current machine state will be lost.</p>
+      <div class="dialog-actions">
+        <button value="reset" class="danger">Restart machine</button>
         <button value="cancel" class="secondary">Cancel</button>
       </div>
     </form>
