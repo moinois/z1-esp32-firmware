@@ -16,7 +16,7 @@ endurance characterization are classified separately in
 
 | Actionability | Rows |
 |---|---:|
-| Existing physical evidence with a firmware-relevant residual | 20 |
+| Existing physical evidence with a firmware-relevant residual | 19 |
 | No qualifying physical evidence yet | 11 |
 
 ## Current Z1 and ordinary host interaction
@@ -61,7 +61,3 @@ normal Wi-Fi, DHCP, access-point, or BLE observer in addition to the Z1.
 - [NET-007 default hostname](physical-verification-evidence.md#phys-060a)
 - [DIAG-044 BLUFI security diagnostics](physical-verification-evidence.md#phys-071a)
 - [BWF-040--BWF-042 product control and input subtypes](physical-verification-evidence.md#phys-074)
-
-## Specification or evidence discrepancy
-
-- [HW-001 target, flash, and PSRAM](physical-verification-evidence.md#phys-218) remains open because the authoritative local requirement states 8 MiB flash while the retained boot evidence says 16 MiB. This must be reconciled before the physical status can be closed; the prior invalid `HW-004` link has been removed.

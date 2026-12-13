@@ -1383,10 +1383,15 @@ physical setting side effects.
 The resulting matrix contains 86 `Skipped` rows. Each has an individual reason
 in the skip ledger, and the status remains explicitly non-passing: it does not
 claim electrical or machine-level conformance. The remaining active backlog is
-20 `Partial` rows with a concrete firmware-relevant residual and 11 `Pending
+19 `Partial` rows with a concrete firmware-relevant residual and 11 `Pending
 fixture` rows without qualifying physical evidence. They are grouped into
-ordinary current-Z1 interaction, normal external radio/network observation,
-and one specification/evidence discrepancy.
+ordinary current-Z1 interaction and normal external radio/network observation.
+
+HW-001 was clarified to require at least 8 MiB of flash rather than exactly
+8 MiB. Retained boot evidence and `sdkconfig.defaults` agree that the
+production Z1 uses a 16 MiB device, so the hardware exceeds that minimum. The
+row is therefore closed as `Yes` rather than remaining an artificial physical
+test blocker.
 
 All 11 `Not required` rows have concrete explanations of why the requirement is
 a portable or static contract without an additional physical boundary. A

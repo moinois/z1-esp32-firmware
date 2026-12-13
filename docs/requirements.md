@@ -93,8 +93,8 @@ Automated status is deliberately compact. The current matrix contains 219
 
 Detailed coverage evidence is kept in
 [automated-verification-evidence.md](automated-verification-evidence.md).
-Physical status is deliberately compact. The current matrix contains 111 `Yes`,
-20 `Partial`, 11 `Pending fixture`, 86 `Skipped`, and 11 `Not required` rows. Every status
+Physical status is deliberately compact. The current matrix contains 112 `Yes`,
+19 `Partial`, 11 `Pending fixture`, 86 `Skipped`, and 11 `Not required` rows. Every status
 links directly to its detailed target and physical evidence in
 [physical-verification-evidence.md](physical-verification-evidence.md).
 
@@ -349,7 +349,7 @@ links directly to its detailed target and physical evidence in
 | [RUN-033](https://github.com/f355/esp32_cnc_spec/blob/main/10-runtime-and-can.md#run-033)--[RUN-035](https://github.com/f355/esp32_cnc_spec/blob/main/10-runtime-and-can.md#run-035) play-state bridge | Target runtime observer | Yes | [Pending fixture](physical-verification-evidence.md#phys-215) |
 | [BOOT-001](https://github.com/f355/esp32_cnc_spec/blob/main/01-hardware-and-startup.md#boot-001)--[BOOT-003](https://github.com/f355/esp32_cnc_spec/blob/main/01-hardware-and-startup.md#boot-003) persistent-store recovery | ESP-IDF NVS composition root with build-gated boundary fault injection | Yes | [Yes](physical-verification-evidence.md#phys-216) |
 | [HW-002](https://github.com/f355/esp32_cnc_spec/blob/main/01-hardware-and-startup.md#hw-002) partition table | Target configuration | Yes | [Yes](physical-verification-evidence.md#phys-217) |
-| [HW-001](https://github.com/f355/esp32_cnc_spec/blob/main/01-hardware-and-startup.md#hw-001) target, flash, and PSRAM | Target defaults | Yes | [Partial](physical-verification-evidence.md#phys-218) |
+| [HW-001](https://github.com/f355/esp32_cnc_spec/blob/main/01-hardware-and-startup.md#hw-001) target, flash, and PSRAM | Target defaults | Yes | [Yes](physical-verification-evidence.md#phys-218) |
 | [HW-005](https://github.com/f355/esp32_cnc_spec/blob/main/01-hardware-and-startup.md#hw-005) boot and storage security state | Target security defaults and partition configuration | Yes | [Skipped](physical-verification-evidence.md#phys-218a) |
 | [HW-060](https://github.com/f355/esp32_cnc_spec/blob/main/01-hardware-and-startup.md#hw-060)--[HW-061](https://github.com/f355/esp32_cnc_spec/blob/main/01-hardware-and-startup.md#hw-061) GPIO heartbeat | Portable state/timing service plus ESP-IDF GPIO0/FreeRTOS adapter | Yes | [Skipped](physical-verification-evidence.md#phys-219) |
 
