@@ -203,7 +203,7 @@ are process-only and are rejected if placed in the file.
 | `Z1_HIL_SERIAL` | Diagnostic serial device when a real COM fixture exists |
 | `Z1_HIL_SD`, `Z1_HIL_CAMERA`, `Z1_HIL_CONTROLLER`, `Z1_HIL_CAN`, `Z1_HIL_BLE` | Declares installed physical fixtures |
 | `Z1_HIL_MOCK_SD`, `Z1_HIL_MOCK_CAMERA`, `Z1_HIL_MOCK_CONTROLLER`, `Z1_HIL_MOCK_NETWORK`, `Z1_HIL_MOCK_NVS` | Declares mock adapters in the flashed build |
-| `Z1_HIL_MACHINE_NAME` | Exact BLE machine name expected by identity tests |
+| `Z1_HIL_MACHINE_NAME` | Configured machine name; BLE identity tests expect the normative `MK_` prefix plus this value |
 | `Z1_HIL_AP` | Declares that SoftAP behavior may be exercised by the selected tests |
 | `Z1_HIL_WIFI_SSID`, `Z1_HIL_WIFI_PASSWORD` | Recovery-safe credentials for explicitly mutating provisioning tests |
 | `Z1_HIL_OTA_IMAGE` | Valid raw application image used by destructive OTA cases |
