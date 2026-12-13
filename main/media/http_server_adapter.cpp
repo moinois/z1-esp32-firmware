@@ -719,11 +719,20 @@ esp_err_t static_file_handler(httpd_req_t* request) {
     return ESP_OK;
 }
 
-// Sends the immutable firmware identity payload for the public API endpoint.
+// Sends firmware identity plus one stable per-boot marker for restart detection.
 esp_err_t firmware_info_handler(httpd_req_t* request) {
-    httpd_resp_set_type(request, "application/json");
-    const std::string_view payload = firmware::core::firmware_identity_json(
+    static const std::uint32_t boot_id = esp_random();
+    char boot_id_text[9]{};
+    std::snprintf(boot_id_text, sizeof(boot_id_text), "%08lx",
+                  static_cast<unsigned long>(boot_id));
+
+    const std::string_view identity = firmware::core::firmware_identity_json(
         firmware::core::version::community);
+    std::string payload(identity.substr(0U, identity.size() - 1U));
+    payload.append(",\"boot_id\":\"")
+        .append(boot_id_text)
+        .append("\"}");
+    httpd_resp_set_type(request, "application/json");
     return httpd_resp_send(request, payload.data(), payload.size());
 }
 

@@ -307,6 +307,11 @@ class WebUiSourceTests(unittest.TestCase):
         self.assertIn("fileInput.disabled = uploading", self.javascript)
         self.assertIn("addEventListener('change'", self.javascript)
         self.assertIn("{cache: 'no-store'}", self.javascript)
+        self.assertIn("waitForWebServerRestart(previousBootId)", self.javascript)
+        self.assertIn("bootId !== previousBootId", self.javascript)
+        self.assertIn("fetch('/', {cache: 'no-store'})", self.javascript)
+        self.assertIn("fetch('/app.js', {cache: 'no-store'})", self.javascript)
+        self.assertIn("Date.now() - readySince >= 1500", self.javascript)
         self.assertIn("window.location.reload()", self.javascript)
         self.assertIn("automatic reconnection timed out", self.javascript)
 

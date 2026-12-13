@@ -38,6 +38,7 @@ let deviceIdentityDetails = [];
 let currentMachineState = 'Unavailable';
 let machineStatusRequestActive = false;
 let unlockSequenceActive = false;
+let currentBootId = null;
 
 const normalizeKey = key => key.trim().toUpperCase();
 
@@ -501,6 +502,7 @@ async function loadDeviceDetails() {
   ]);
   const firmware = firmwareResult.status === 'fulfilled' ? firmwareResult.value : null;
   const wifi = wifiResult.status === 'fulfilled' ? wifiResult.value : null;
+  currentBootId = typeof firmware?.boot_id === 'string' ? firmware.boot_id : null;
   deviceIdentityDetails = [];
   if (firmware) deviceIdentityDetails.push(`Firmware ${firmware.version}`);
   if (wifi) deviceIdentityDetails.push(wifi.ipv4_address || 'no network address');
@@ -796,8 +798,62 @@ function updateUploadAvailability(form) {
   button.disabled = uploading || !fileInput.files[0];
 }
 
+/** Reads the current boot marker without accepting a cached API response. */
+async function readBootId() {
+  const response = await fetch(api.firmwareInfo, {cache: 'no-store'});
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const identity = await response.json();
+  return typeof identity.boot_id === 'string' ? identity.boot_id : null;
+}
+
+/** Verifies that both the Web UI document and its application script are served. */
+async function webUiIsReady() {
+  const [documentResponse, scriptResponse] = await Promise.all([
+    fetch('/', {cache: 'no-store'}),
+    fetch('/app.js', {cache: 'no-store'}),
+  ]);
+  if (!documentResponse.ok || !scriptResponse.ok) return false;
+  const [documentText, scriptText] = await Promise.all([
+    documentResponse.text(),
+    scriptResponse.text(),
+  ]);
+  return documentText.includes('<script src="/app.js" defer>')
+    && scriptText.includes('const api = Object.freeze');
+}
+
+/** Waits for a reboot and a stable, complete Web UI before reloading the page. */
+async function waitForWebServerRestart(previousBootId, timeoutMilliseconds = 90000) {
+  const deadline = Date.now() + timeoutMilliseconds;
+  let outageObserved = false;
+  let restartObserved = false;
+  let readySince = null;
+
+  while (Date.now() < deadline) {
+    try {
+      const bootId = await readBootId();
+      if (previousBootId !== null) {
+        restartObserved = bootId !== null && bootId !== previousBootId;
+      } else if (outageObserved) {
+        restartObserved = true;
+      }
+
+      if (restartObserved && await webUiIsReady()) {
+        readySince ??= Date.now();
+        if (Date.now() - readySince >= 1500) return bootId;
+      } else {
+        readySince = null;
+      }
+    } catch {
+      outageObserved = true;
+      readySince = null;
+    }
+    await new Promise(resolve => window.setTimeout(resolve, 500));
+  }
+  throw new Error('automatic reconnection timed out');
+}
+
 /** Uploads one selected firmware image with progress and explicit confirmation. */
-function upload(form) {
+async function upload(form) {
   const file = form.querySelector('.update-file').files[0];
   const progress = form.querySelector('progress');
   const message = form.querySelector('.update-status');
@@ -805,14 +861,22 @@ function upload(form) {
   const kind = form.dataset.kind;
   if (!file) return;
   if (!window.confirm(`Install ${file.name} as the new ${kind}? The ESP32 will restart.`)) return;
+  form.dataset.uploading = 'true';
+  updateUploadAvailability(form);
+
+  let previousBootId = currentBootId;
+  try {
+    previousBootId = await readBootId();
+    currentBootId = previousBootId;
+  } catch {
+    // Legacy firmware may not expose a boot marker; outage detection remains available.
+  }
 
   const data = new FormData();
   data.append(form.dataset.field, file, file.name);
   const request = new XMLHttpRequest();
   request.open('POST', form.dataset.endpoint, true);
   request.timeout = 120000;
-  form.dataset.uploading = 'true';
-  updateUploadAvailability(form);
   progress.value = 0;
   message.textContent = `Uploading ${file.name}…`;
   request.upload.onprogress = event => {
@@ -823,24 +887,17 @@ function upload(form) {
     if (request.status >= 200 && request.status < 300) {
       progress.value = 100;
       message.textContent = `${kind} installed. Waiting for the ESP32 to restart…`;
-      await new Promise(resolve => window.setTimeout(resolve, 2500));
-      for (let attempt = 0; attempt < 60; attempt += 1) {
-        try {
-          const response = await fetch(`${api.firmwareInfo}?restart=${Date.now()}`, {cache: 'no-store'});
-          if (response.ok) {
-            message.textContent = `${kind} installed. Reconnected; reloading…`;
-            window.location.reload();
-            return;
-          }
-        } catch {
-          // A refused request is expected while the ESP32 is restarting.
-        }
-        await new Promise(resolve => window.setTimeout(resolve, 1000));
+      try {
+        currentBootId = await waitForWebServerRestart(previousBootId);
+        message.textContent = `${kind} installed. Web server ready; reloading…`;
+        window.location.reload();
+        return;
+      } catch {
+        form.dataset.uploading = 'false';
+        updateUploadAvailability(form);
+        message.textContent = `${kind} installed, but automatic reconnection timed out. Reload this page manually.`;
+        return;
       }
-      form.dataset.uploading = 'false';
-      updateUploadAvailability(form);
-      message.textContent = `${kind} installed, but automatic reconnection timed out. Reload this page manually.`;
-      return;
     }
     form.dataset.uploading = 'false';
     updateUploadAvailability(form);
