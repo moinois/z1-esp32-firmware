@@ -33,9 +33,11 @@ _RUNTIME_RESPONSE = re.compile(
 
 
 def _response(frames) -> bytes:
-    """Returns one local command response independent of frame chunking."""
+    """Returns addressed text replies without unrelated controller broadcasts."""
 
-    return b"".join(frame.payload for frame in frames)
+    return b"".join(
+        frame.payload for frame in frames if frame.frame_type == 0x83
+    )
 
 
 def _directory_snapshot(client, path: bytes) -> bytes:

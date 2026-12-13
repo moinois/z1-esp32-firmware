@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
+import socket
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -14,6 +15,7 @@ from tests.hardware.hil_config import (
     load_hil_environment,
     native_usb_fixture_enabled,
     parse_hil_config,
+    resolve_target_ipv4,
 )
 
 
@@ -80,6 +82,23 @@ class HilConfigTests(unittest.TestCase):
         self.assertTrue(native_usb_fixture_enabled({"Z1_HIL_TRANSPORT": "usb"}))
         with self.assertRaisesRegex(ValueError, "must be 0 or 1"):
             native_usb_fixture_enabled({"Z1_HIL_USB": "yes"})
+
+    def test_target_address_is_resolved_once_for_a_stable_hil_session(self) -> None:
+        self.assertEqual(resolve_target_ipv4("192.0.2.19"), "192.0.2.19")
+        with patch(
+            "tests.hardware.hil_config.socket.gethostbyname",
+            return_value="192.0.2.20",
+        ) as resolver:
+            self.assertEqual(resolve_target_ipv4("z1-test.local"), "192.0.2.20")
+            resolver.assert_called_once_with("z1-test.local")
+
+    def test_target_resolution_error_is_actionable(self) -> None:
+        with patch(
+            "tests.hardware.hil_config.socket.gethostbyname",
+            side_effect=socket.gaierror("lookup unavailable"),
+        ):
+            with self.assertRaisesRegex(ValueError, "cannot resolve HIL target"):
+                resolve_target_ipv4("z1-test.local")
 
     def test_missing_default_is_not_an_error(self) -> None:
         path = Path("/definitely/missing/z1-hil-config.env")

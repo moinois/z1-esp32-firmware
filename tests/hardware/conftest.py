@@ -16,6 +16,7 @@ import pytest
 from tests.hardware.hil_config import (
     load_hil_environment,
     native_usb_fixture_enabled,
+    resolve_target_ipv4,
 )
 from tests.hardware.hil_protocol import (
     ProtocolClient,
@@ -253,11 +254,14 @@ def sd_client(protocol_client: ProtocolClient) -> ProtocolClient:
 
 @pytest.fixture(scope="session")
 def tcp_host() -> str:
-    """Discovers the station address or uses an explicitly configured target."""
+    """Discovers the station address or resolves the configured target once."""
 
     configured = os.getenv("Z1_HIL_HOST")
     if configured:
-        return configured
+        try:
+            return resolve_target_ipv4(configured)
+        except ValueError as error:
+            pytest.fail(str(error))
 
     discovery_port = 3333
     listener = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)

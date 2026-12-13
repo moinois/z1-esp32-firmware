@@ -38,8 +38,8 @@ python3 tools/host_coverage.py
 python3 -m pytest tools/tests -q
 export ESP_IDF_DIR="${ESP_IDF_DIR:-$HOME/.espressif/v5.4.4/esp-idf}"
 source "$ESP_IDF_DIR/export.sh"
-python3 tools/build_firmware.py --live --build-dir build-ci-live
-python3 tools/build_firmware.py --mock-all --build-dir build-ci-mock
+python3 tools/build_firmware.py --live --build-dir build/ci-live
+python3 tools/build_firmware.py --mock-all --build-dir build/ci-mock
 ```
 
 The CMake `host-tests-release` preset is available for an optimized portable

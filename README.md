@@ -28,7 +28,7 @@ endurance evidence rather than known missing production modules.
 - [HIL status](docs/hardware-testing.md) — current fixture coverage and how to run it.
 - [Controller command safety](docs/controller-command-safety.md) — source-reviewed read-only queries and separately gated motion commands.
 
-Current verification: 862 portable C++ tests and 93 Python tooling/build tests
+Current verification: 862 portable C++ tests and 96 Python tooling/build tests
 plus 11 Python subtests pass.
 The latest coverage snapshot is 96.20% lines, 98.52% functions, and 86.69%
 branches. See the linked documents for the evidence boundary; a successful build
@@ -209,7 +209,8 @@ The macOS presets select the active Command Line Tools macOS SDK explicitly so
 Apple Clang can find its libc++ headers (`<array>`, `<cstddef>`, and friends).
 If that SDK path does not exist, install or repair Xcode Command Line Tools;
 do not work around it by adding random system include directories. Host build
-output is written under `/private/tmp`, not into the source repository.
+output is written to the named ignored directories `build/host-tests/` and
+`build/host-tests-release/`.
 
 ## Building the ESP32-S3 firmware
 
@@ -219,13 +220,13 @@ profile, partition table, Web UI source, and writes an audit manifest:
 ```sh
 export ESP_IDF_DIR="${ESP_IDF_DIR:-$HOME/.espressif/v5.4.4/esp-idf}"
 source "$ESP_IDF_DIR/export.sh"
-python3 tools/build_firmware.py --live --build-dir build
+python3 tools/build_firmware.py --live --build-dir build/dev-live
 ```
 
 The application image is produced at:
 
 ```text
-build/mainboard_firmware.bin
+build/dev-live/mainboard_firmware.bin
 ```
 
 The helper defaults to a development profile: without `--release`, it selects
@@ -244,23 +245,23 @@ Useful firmware build variants are:
 
 ```sh
 # Development live firmware (larger development partitions)
-python3 tools/build_firmware.py --live --build-dir build-dev
+python3 tools/build_firmware.py --live --build-dir build/dev-live
 
 # Development firmware with every implemented mock adapter
-python3 tools/build_firmware.py --mock-all --build-dir build-mock
+python3 tools/build_firmware.py --mock-all --build-dir build/dev-mock-all
 
 # Specification/release firmware and aggregate update package
-python3 tools/build_firmware.py --live --release --build-dir build-release
+python3 tools/build_firmware.py --live --release --build-dir build/release-community
 
 # Optional additional size reductions (still uses the specification table)
-python3 tools/build_firmware.py --live --release --compact --build-dir build-compact
+python3 tools/build_firmware.py --live --release --compact --build-dir build/release-compact
 ```
 
 Flash a selected build explicitly when the partition table must be written:
 
 ```sh
 python3 tools/build_firmware.py --live --flash \
-  --port /dev/cu.usbmodem1234561 --build-dir build-dev
+  --port /dev/cu.usbmodem1234561 --build-dir build/dev-live
 ```
 
 The generated application image is named by ESP-IDF in
@@ -272,10 +273,10 @@ For a manually built application image, create a specification-compliant
 mainboard-only aggregate update package with:
 
 ```sh
-python3 tools/package_firmware.py --mainboard build-dev/mainboard_firmware.bin
+python3 tools/package_firmware.py --mainboard build/dev-live/mainboard_firmware.bin
 ```
 
-The result is `build-dev/firmware.bin`; release builds create this package
+The result is `build/dev-live/firmware.bin`; release builds create this package
 automatically. See [`tools/README.md`](tools/README.md) for
 version metadata and alternate paths.
 

@@ -49,6 +49,12 @@ content. It rejects `Z1_ALLOW_MUTATION`, `Z1_ALLOW_DESTRUCTIVE`, and
 `Z1_RUN_LARGE_FILE_UPLOAD`: these safety permissions must remain explicit on
 the individual command that has been reviewed and authorized.
 
+Keep generated target artifacts below the repository's ignored `build/`
+directory. Use a named child per profile, such as `build/release-community/`
+or `build/dev-mock-all/`, and write hardware reports below `build/hil/`. This
+keeps parallel builds distinguishable and makes complete cleanup possible from
+one known directory.
+
 ## Fixture profiles
 
 ### Physical Makera Z1
@@ -75,6 +81,11 @@ The target IP is discovered from UDP port 3333. Set `Z1_HIL_HOST` to a hostname
 or address when automatic discovery is unavailable or when the
 transport-neutral protocol tests must use TCP. Native USB is identified by
 VID:PID `303a:4002`.
+
+An explicitly configured hostname is resolved once at session startup and the
+resulting IPv4 address is retained for that run. Later tests therefore continue
+to address the same selected device even if the host resolver is briefly
+unavailable during a physical Wi-Fi scan.
 
 Tests that verify framed commands, file transfer, controller integration,
 configuration, or persistence request the transport-neutral `protocol_client`.

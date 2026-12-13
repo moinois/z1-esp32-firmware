@@ -90,8 +90,8 @@ Automated status is deliberately compact. The current matrix contains 219
 
 Detailed coverage evidence is kept in
 [automated-verification-evidence.md](automated-verification-evidence.md).
-Physical status is deliberately compact. The current matrix contains 60 `Yes`,
-100 `Partial`, 50 `Pending fixture`, and 9 `Not required` rows. Every status
+Physical status is deliberately compact. The current matrix contains 62 `Yes`,
+98 `Partial`, 50 `Pending fixture`, and 9 `Not required` rows. Every status
 links directly to its detailed target and physical evidence in
 [physical-verification-evidence.md](physical-verification-evidence.md).
 
@@ -153,8 +153,8 @@ links directly to its detailed target and physical evidence in
 | [CFG-010](https://github.com/f355/esp32_cnc_spec/blob/main/06-storage-and-configuration.md#cfg-010) configuration command tokenization | Core implementation | Yes | [Yes](physical-verification-evidence.md#phys-045) |
 | [CFG-001](https://github.com/f355/esp32_cnc_spec/blob/main/06-storage-and-configuration.md#cfg-001), [CFG-004](https://github.com/f355/esp32_cnc_spec/blob/main/06-storage-and-configuration.md#cfg-004)--[CFG-006](https://github.com/f355/esp32_cnc_spec/blob/main/06-storage-and-configuration.md#cfg-006) configuration file copies | Application implementation with replaceable bytewise file port | Yes | [Yes](physical-verification-evidence.md#phys-046) |
 | [CFG-020](https://github.com/f355/esp32_cnc_spec/blob/main/06-storage-and-configuration.md#cfg-020)--[CFG-023](https://github.com/f355/esp32_cnc_spec/blob/main/06-storage-and-configuration.md#cfg-023) live configuration view | Core chunk parser and application implementation with replaceable load port | Yes | [Partial](physical-verification-evidence.md#phys-047) |
-| [CFG-011](https://github.com/f355/esp32_cnc_spec/blob/main/06-storage-and-configuration.md#cfg-011)--[CFG-013](https://github.com/f355/esp32_cnc_spec/blob/main/06-storage-and-configuration.md#cfg-013) configuration reads | Application implementation with replaceable live/SD read port | Yes | [Partial](physical-verification-evidence.md#phys-048) |
-| [CFG-002](https://github.com/f355/esp32_cnc_spec/blob/main/06-storage-and-configuration.md#cfg-002) centralized configuration store | Target-neutral document model plus target `ConfigurationFileStore` | Yes | [Partial](physical-verification-evidence.md#phys-049) |
+| [CFG-011](https://github.com/f355/esp32_cnc_spec/blob/main/06-storage-and-configuration.md#cfg-011)--[CFG-013](https://github.com/f355/esp32_cnc_spec/blob/main/06-storage-and-configuration.md#cfg-013) configuration reads | Application implementation with replaceable live/SD read port | Yes | [Yes](physical-verification-evidence.md#phys-048) |
+| [CFG-002](https://github.com/f355/esp32_cnc_spec/blob/main/06-storage-and-configuration.md#cfg-002) centralized configuration store | Target-neutral document model plus target `ConfigurationFileStore` | Yes | [Yes](physical-verification-evidence.md#phys-049) |
 | [CFG-030](https://github.com/f355/esp32_cnc_spec/blob/main/06-storage-and-configuration.md#cfg-030)--[CFG-034](https://github.com/f355/esp32_cnc_spec/blob/main/06-storage-and-configuration.md#cfg-034) configuration updates | Core rewrite logic and application implementation with replaceable persistence port | Yes | [Partial](physical-verification-evidence.md#phys-050) |
 | [LOG-001](https://github.com/f355/esp32_cnc_spec/blob/main/06-storage-and-configuration.md#log-001)--[LOG-006](https://github.com/f355/esp32_cnc_spec/blob/main/06-storage-and-configuration.md#log-006) diagnostic capture and record formatting | Application implementation with replaceable output/buffer/clock port | Yes | [Yes](physical-verification-evidence.md#phys-051) |
 | [LOG-007](https://github.com/f355/esp32_cnc_spec/blob/main/06-storage-and-configuration.md#log-007)--[LOG-013](https://github.com/f355/esp32_cnc_spec/blob/main/06-storage-and-configuration.md#log-013) diagnostic log writer | Application implementation with replaceable buffered-file port | Yes | [Partial](physical-verification-evidence.md#phys-052) |

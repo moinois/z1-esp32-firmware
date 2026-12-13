@@ -1242,3 +1242,28 @@ this investigation, and the Shelly output was verified off after every run.
 [CFG-010]: https://github.com/f355/esp32_cnc_spec/blob/main/06-storage-and-configuration.md#cfg-010
 [CFG-012]: https://github.com/f355/esp32_cnc_spec/blob/main/06-storage-and-configuration.md#cfg-012
 [RUN-042]: https://github.com/f355/esp32_cnc_spec/blob/main/10-runtime-and-can.md#run-042
+
+## Installed-image runtime and configuration closure (2026-12-13)
+
+The corrected release image was installed through one HTTP OTA attempt without
+USB. It retained the community identity `0.1.13c`. Strict TCP HIL then passed
+exact `time` and slash-form `sys-time` responses, serial readback, raw
+`config-get sd SD_OK`, downloaded-file MD5 verification, and byte identity of
+the existing `/sd/config.txt`. The response fixture selects the normative
+console frame type because unrelated controller broadcasts may legally arrive
+on the same TCP connection; its exact payload assertions were not relaxed.
+
+The physical controller regression passed 4/4 read-only cases on the corrected
+image. A broader `readonly and not usb` run reached 32 passes and 11 declared
+fixture skips before a physical `wlan` scan was followed by temporary host DNS
+resolution failures. Eight later cases consequently failed to resolve
+`cnc.away`; direct IP, HTTP, and TCP access recovered without reboot. Repeating
+the scan and all affected SD, SoftAP, and TCP-stress cases by the selected IPv4
+address passed 9/9, with only two native-USB cases skipped. The HIL fixture now
+resolves a configured hostname once at session startup so later target checks
+do not depend on resolver availability.
+
+The exact installed build is retained under `build/installed-b40febd/`, the
+fresh reproducible release profile under `build/release-community/`, and HIL
+reports under `build/hil/`. No manually created target build or report remains
+in `/private/tmp`.

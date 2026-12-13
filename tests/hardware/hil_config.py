@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import socket
 from typing import MutableMapping
 
 from tools.firmware_version import load_firmware_version
@@ -67,6 +68,20 @@ class HilConfigResult:
     found: bool
     loaded_keys: tuple[str, ...]
     overridden_keys: tuple[str, ...]
+
+
+def resolve_target_ipv4(host: str) -> str:
+    """Resolves one configured target once so a HIL run has a stable endpoint."""
+
+    try:
+        socket.inet_aton(host)
+        return host
+    except OSError:
+        pass
+    try:
+        return socket.gethostbyname(host)
+    except socket.gaierror as error:
+        raise ValueError(f"cannot resolve HIL target {host!r}: {error}") from error
 
 
 def expected_firmware_version_text(

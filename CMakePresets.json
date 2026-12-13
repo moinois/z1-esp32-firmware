@@ -5,7 +5,7 @@
       "name": "host-tests",
       "displayName": "Host unit tests",
       "generator": "Ninja",
-      "binaryDir": "/private/tmp/z1-mainboard-host-build",
+      "binaryDir": "${sourceDir}/build/host-tests",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_OSX_SYSROOT": "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk",
@@ -27,7 +27,7 @@
       "name": "host-tests-release",
       "displayName": "Host unit tests (Release)",
       "generator": "Ninja",
-      "binaryDir": "/private/tmp/z1-mainboard-host-release-build",
+      "binaryDir": "${sourceDir}/build/host-tests-release",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_OSX_SYSROOT": "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk",
