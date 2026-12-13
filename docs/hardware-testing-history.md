@@ -1672,3 +1672,42 @@ residual, while saved-state RF behavior across startup and direct startup
 channel observation remain open under APCFG-003--APCFG-004 and NET-004.
 After the final run, Z1 mains power was disabled, held off for at least ten
 seconds, and the Shelly reported the output off at 0 W.
+
+## Alternative Web UI installation and compatibility (2026-12-13)
+
+The ignored local `webui-alt` source was first built with the default
+development layout. Its 1 MiB SPIFFS image was uploaded to the physical Z1,
+which runs the release partition table and therefore has a `0x0b0000`-byte web
+volume. The `/updateffs` transaction returned its specified success response
+and rebooted, but the resulting web volume served only static 404 responses.
+This is not a WEBUP-020 failure: that requirement explicitly ignores write
+results and performs no partition-bound or filesystem-image validation. The
+post-reboot empty volume is consistent with WEB-002 mount-failure formatting,
+but no boot-log capture was available to observe the exact mount diagnostic.
+
+Commit `85c156c` was then rebuilt with
+`--live --release --alt_webui --build-dir build/webui-alt-release`. The
+resulting 720,896-byte `spiffs.bin` selected `partitions.csv` and had SHA-256
+`d8b6a9e5360ee30523c8dffdf98d6f2bff1dd72c8a8568366f4c0e83f6cd6308`.
+Installation through `/updateffs` passed 1/1 with zero `FAIL` entries in
+`build/hil/z1-webui-alt-release-install-85c156c.json`, including the specified
+restart and TCP service recovery.
+
+Post-reboot HTTP verification retrieved all 24 actual web resources, totalling
+543,960 bytes, with byte-for-byte equality to the ignored local source. The
+macOS `.DS_Store` metadata file was intentionally excluded. The index, CSS, and
+JavaScript resources returned `text/html`, `text/css`, and
+`application/javascript`; `GET /api/config` returned a valid empty settings
+array. Seven read-only HTTP, Wi-Fi, static-file, and video-WebSocket cases then
+passed with zero skips and zero `FAIL` entries in
+`build/hil/z1-webui-alt-release-readonly-85c156c.json`.
+
+The current compatibility boundary remains explicit: port 81 refuses the
+alternative frontend's control WebSocket, port 82 `/stream` returns HTTP 404,
+and port 82 `/ws_video` accepts the WebSocket upgrade. The installed static
+site is valid reference material, but it is not yet a complete machine-control
+frontend. Both available browser-automation paths were unavailable in the host
+session, so this run adds no visual-rendering evidence. No application image or
+controller firmware was installed, and no motion command was sent. After the
+final check, Z1 mains power was disabled, held off for at least ten seconds,
+and the Shelly reported the output off at 0 W.

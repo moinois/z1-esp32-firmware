@@ -69,10 +69,29 @@ manifest, fonts, audio files, and PNG assets. Relative resource URLs are
 resolved from port 80. The firmware's static-file server must preserve the
 resource paths and suitable MIME types.
 
+The image must be built for the partition table already installed on the
+target. The current physical Z1 runs the release table, whose web volume is
+`0x0b0000` bytes. A default non-release `--alt_webui` build instead produces a
+1 MiB image for `partitions-dev.csv`; it is not interchangeable with the
+release image. This distinction matters because the source-grounded
+`/updateffs` behavior deliberately ignores block-write failures and performs no
+partition-bound or filesystem-image validation.
+
 ## Compatibility status
 
-The `--alt_webui` image was built and installed through `/update` and
-`/updateffs`. Direct endpoint checks showed:
+On 2026-12-13 commit `85c156c` was built with `--live --release --alt_webui`.
+The resulting 720,896-byte `spiffs.bin` had SHA-256
+`d8b6a9e5360ee30523c8dffdf98d6f2bff1dd72c8a8568366f4c0e83f6cd6308`
+and was installed through `/updateffs` without changing the application or
+controller firmware. After reboot, all 24 actual web resources, totalling
+543,960 bytes, were retrieved from the target and matched the ignored local
+source byte for byte. The macOS `.DS_Store` metadata file was intentionally
+excluded from web-resource validation. HTML, CSS, and JavaScript returned their
+expected MIME types, and `GET /api/config` returned a valid settings document.
+
+The dedicated read-only target run passed seven cases with no skips or failures
+in `build/hil/z1-webui-alt-release-readonly-85c156c.json`. Direct endpoint
+checks showed:
 
 - port 80 main page: HTTP 200;
 - port 80 firmware API: HTTP 200;
@@ -81,5 +100,9 @@ The `--alt_webui` image was built and installed through `/update` and
 - port 82 `/ws_video`: WebSocket 101.
 
 Consequently, the remaining compatibility gaps are the absent port-81 control
-WebSocket and the missing port-82 `/stream` route. These findings do not alter
-the normative specification or the default `webui` build.
+WebSocket and the missing port-82 `/stream` route. The installed files and
+static site are therefore valid reference material, but the alternative UI is
+not yet a fully functional machine-control frontend. Browser automation was
+unavailable in the validation session, so no visual-rendering claim is made.
+These findings do not alter the normative specification or the default `webui`
+build.
