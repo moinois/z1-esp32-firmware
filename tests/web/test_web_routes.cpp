@@ -18,6 +18,10 @@ TEST_CASE(web_003_main_routes_match_case_sensitive_paths_and_methods) {
                HttpRoute::configuration);
     REQUIRE_EQ(select_main_http_route("POST", "/api/config?source=ui"),
                HttpRoute::configuration);
+    REQUIRE_EQ(select_main_http_route("GET", "/api/config/raw"),
+               HttpRoute::configuration_raw);
+    REQUIRE_EQ(select_main_http_route("POST", "/api/config/raw?source=editor"),
+               HttpRoute::configuration_raw);
     REQUIRE_EQ(select_main_http_route("GET", "/api/gcodes"),
                HttpRoute::gcodes_collection);
     REQUIRE_EQ(select_main_http_route("GET", "/api/gcodes/file?name=JOB.NC"),

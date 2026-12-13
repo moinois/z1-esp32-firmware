@@ -70,6 +70,7 @@ namespace {
 
 constexpr char tag[] = "HTTP";
 constexpr std::size_t maximum_configuration_request_size = 1024U;
+constexpr std::size_t maximum_raw_configuration_request_size = 64U * 1024U;
 constexpr std::size_t maximum_configuration_key_size = 63U;
 constexpr std::size_t maximum_configuration_value_size = 255U;
 constexpr std::uint32_t live_stream_task_stack_size = 4096U;
@@ -868,6 +869,87 @@ esp_err_t configuration_post_handler(httpd_req_t* request) {
     return httpd_resp_sendstr(request, "{\"ok\":true}");
 }
 
+// Returns config.txt byte-for-byte for the explicit raw editor.
+esp_err_t configuration_raw_get_handler(httpd_req_t* request) {
+    const auto content = ConfigurationFileStore{}.read_raw();
+    if (!content.has_value()) {
+        httpd_resp_set_status(request, "404 Not Found");
+        return httpd_resp_sendstr(request, "Configuration file not found");
+    }
+    httpd_resp_set_type(request, "text/plain");
+    return httpd_resp_send(request, content->data(), content->size());
+}
+
+// Sends one machine-readable raw-validation and persistence result.
+esp_err_t send_raw_configuration_result(
+    httpd_req_t* request, const char* http_status,
+    const char* validation_status, bool saved,
+    std::optional<std::size_t> line = std::nullopt,
+    std::string_view error = {}) {
+    cJSON* root = cJSON_CreateObject();
+    const bool allocated =
+        root != nullptr &&
+        cJSON_AddStringToObject(root, "status", validation_status) != nullptr &&
+        cJSON_AddBoolToObject(root, "saved", saved) != nullptr &&
+        (!line.has_value() ||
+         cJSON_AddNumberToObject(root, "line", *line) != nullptr) &&
+        (error.empty() ||
+         cJSON_AddStringToObject(root, "error", std::string(error).c_str()) !=
+             nullptr);
+    if (!allocated) {
+        cJSON_Delete(root);
+        httpd_resp_set_status(request, "500 Internal Server Error");
+        return httpd_resp_sendstr(request,
+                                  "Raw configuration response allocation failed");
+    }
+    char* rendered = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    if (rendered == nullptr) {
+        httpd_resp_set_status(request, "500 Internal Server Error");
+        return httpd_resp_sendstr(request,
+                                  "Raw configuration response allocation failed");
+    }
+    if (http_status != nullptr) httpd_resp_set_status(request, http_status);
+    httpd_resp_set_type(request, "application/json");
+    const esp_err_t result = httpd_resp_sendstr(request, rendered);
+    cJSON_free(rendered);
+    return result;
+}
+
+// Replaces config.txt byte-for-byte from one explicitly bounded raw request.
+esp_err_t configuration_raw_post_handler(httpd_req_t* request) {
+    if (request->content_len > maximum_raw_configuration_request_size) {
+        return send_raw_configuration_result(
+            request, "413 Payload Too Large", "invalid", false, std::nullopt,
+            "Raw configuration exceeds 65536 bytes");
+    }
+    std::string body(static_cast<std::size_t>(request->content_len), '\0');
+    std::size_t received = 0U;
+    while (received < body.size()) {
+        const int count = httpd_req_recv(
+            request, body.data() + received, body.size() - received);
+        if (count <= 0) {
+            return send_raw_configuration_result(
+                request, "400 Bad Request", "error", false, std::nullopt,
+                "Incomplete raw configuration request");
+        }
+        received += static_cast<std::size_t>(count);
+    }
+    const auto validation =
+        firmware::core::validate_sd_configuration(body);
+    if (validation.has_value()) {
+        return send_raw_configuration_result(
+            request, "422 Unprocessable Content", "invalid", false,
+            validation->line_number, validation->reason);
+    }
+    if (!ConfigurationFileStore{}.replace_raw(body)) {
+        return send_raw_configuration_result(
+            request, "500 Internal Server Error", "error", false,
+            std::nullopt, "Validated file could not be saved");
+    }
+    return send_raw_configuration_result(request, nullptr, "valid", true);
+}
+
 // Applies a bounded camera-resolution JSON request through the portable policy.
 esp_err_t camera_resolution_handler(httpd_req_t* request) {
     constexpr std::size_t maximum_request_body = 63U;
@@ -1247,6 +1329,18 @@ void register_main_handlers(httpd_handle_t handle) {
         .handler = configuration_post_handler,
         .user_ctx = nullptr,
     };
+    static const httpd_uri_t configuration_raw_get_uri{
+        .uri = "/api/config/raw",
+        .method = HTTP_GET,
+        .handler = configuration_raw_get_handler,
+        .user_ctx = nullptr,
+    };
+    static const httpd_uri_t configuration_raw_post_uri{
+        .uri = "/api/config/raw",
+        .method = HTTP_POST,
+        .handler = configuration_raw_post_handler,
+        .user_ctx = nullptr,
+    };
     static const httpd_uri_t static_file_uri{
         .uri = "/*",
         .method = HTTP_GET,
@@ -1269,6 +1363,8 @@ void register_main_handlers(httpd_handle_t handle) {
     httpd_register_uri_handler(handle, &wifi_diagnostics_uri);
     httpd_register_uri_handler(handle, &configuration_get_uri);
     httpd_register_uri_handler(handle, &configuration_post_uri);
+    httpd_register_uri_handler(handle, &configuration_raw_get_uri);
+    httpd_register_uri_handler(handle, &configuration_raw_post_uri);
     httpd_register_uri_handler(handle, &camera_resolution_uri);
     httpd_register_uri_handler(handle, &static_file_uri);
     httpd_register_uri_handler(handle, &firmware_update_uri);

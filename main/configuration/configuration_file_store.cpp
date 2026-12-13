@@ -208,6 +208,22 @@ bool ConfigurationFileStore::set_raw_key(std::string_view key,
     return true;
 }
 
+std::optional<std::string> ConfigurationFileStore::read_raw() const {
+    std::lock_guard<std::mutex> lock(configuration_file_mutex);
+    return read_file(active_path);
+}
+
+bool ConfigurationFileStore::replace_raw(std::string_view content) const {
+    std::lock_guard<std::mutex> lock(configuration_file_mutex);
+    if (!write_file(temporary_path, content)) return false;
+    static_cast<void>(std::remove(active_path.c_str()));
+    if (std::rename(temporary_path.c_str(), active_path.c_str()) != 0) {
+        std::remove(temporary_path.c_str());
+        return false;
+    }
+    return true;
+}
+
 std::vector<std::string> ConfigurationFileStore::read_lines() const {
     std::lock_guard<std::mutex> lock(configuration_file_mutex);
     return read_document().lines();

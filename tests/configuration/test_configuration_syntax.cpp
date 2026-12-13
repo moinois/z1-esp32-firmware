@@ -50,6 +50,54 @@ TEST_CASE(cfg_002_and_003_sd_chunks_apply_legacy_bounds_and_whitespace) {
     REQUIRE_EQ(retained_whitespace->value, std::string("\t"));
 }
 
+TEST_CASE(project_webui_raw_configuration_validation_accepts_lossless_text) {
+    const auto result = firmware::core::validate_sd_configuration(
+        "# User notes\r\n"
+        "; legacy comment\n"
+        "\n"
+        "NAME=Z1 # retained comment\n"
+        "RATE 1200\n"
+        "DUPLICATE first\n"
+        "DUPLICATE second\n");
+    REQUIRE(!result.has_value());
+}
+
+TEST_CASE(project_webui_raw_configuration_validation_reports_physical_line) {
+    const auto missing_delimiter = firmware::core::validate_sd_configuration(
+        "GOOD value\nBROKEN\nLATER value\n");
+    REQUIRE(missing_delimiter.has_value());
+    REQUIRE_EQ(missing_delimiter->line_number, 2U);
+    REQUIRE_EQ(missing_delimiter->reason,
+               std::string("Setting has no equals or space delimiter"));
+
+    const auto oversized_key = firmware::core::validate_sd_configuration(
+        "GOOD value\n" + std::string(64U, 'K') + "=value\n");
+    REQUIRE(oversized_key.has_value());
+    REQUIRE_EQ(oversized_key->line_number, 2U);
+    REQUIRE_EQ(oversized_key->reason,
+               std::string("Setting key exceeds 63 bytes"));
+
+    const auto oversized_value = firmware::core::validate_sd_configuration(
+        "GOOD value\nKEY=" + std::string(256U, 'V') + "\n");
+    REQUIRE(oversized_value.has_value());
+    REQUIRE_EQ(oversized_value->line_number, 2U);
+    REQUIRE_EQ(oversized_value->reason,
+               std::string("Setting value exceeds 255 bytes"));
+}
+
+TEST_CASE(project_webui_raw_configuration_validation_rejects_embedded_control_bytes) {
+    const auto embedded_cr = firmware::core::validate_sd_configuration(
+        "GOOD value\nKEY=value\rother\n");
+    REQUIRE(embedded_cr.has_value());
+    REQUIRE_EQ(embedded_cr->line_number, 2U);
+
+    const std::string nul_content("GOOD value\nKEY=before\0after\n", 28U);
+    const auto embedded_nul =
+        firmware::core::validate_sd_configuration(nul_content);
+    REQUIRE(embedded_nul.has_value());
+    REQUIRE_EQ(embedded_nul->line_number, 2U);
+}
+
 TEST_CASE(cfg_010_tokens_split_on_literal_spaces_before_escape_decoding) {
     const ByteVector argument{' ', 's', 'd', ' ', 'm', 'y', 0x01U, 'k', 'e', 'y',
                               ' ', 'i', 'g', 'n', 'o', 'r', 'e', 'd'};

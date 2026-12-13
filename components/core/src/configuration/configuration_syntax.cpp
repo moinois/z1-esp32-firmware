@@ -79,6 +79,98 @@ std::optional<ConfigurationEntry> parse_sd_config_line(std::string_view line) {
     };
 }
 
+std::optional<ConfigurationValidationError> validate_sd_configuration(
+    std::string_view content) {
+    std::size_t cursor = 0U;
+    std::size_t line_number = 1U;
+    while (cursor < content.size()) {
+        const std::size_t newline = content.find('\n', cursor);
+        const std::size_t line_end =
+            newline == std::string_view::npos ? content.size() : newline;
+        std::string_view line = content.substr(cursor, line_end - cursor);
+        if (!line.empty() && line.back() == '\r') {
+            line.remove_suffix(1U);
+        }
+
+        if (line.find('\0') != std::string_view::npos) {
+            return ConfigurationValidationError{line_number,
+                                                "NUL bytes are not accepted"};
+        }
+        if (line.find('\r') != std::string_view::npos) {
+            return ConfigurationValidationError{
+                line_number, "Carriage return is only accepted before line feed"};
+        }
+        if (line.size() > 511U) {
+            return ConfigurationValidationError{
+                line_number, "Line exceeds the 511-byte configuration read bound"};
+        }
+
+        std::string_view visible = line;
+        while (!visible.empty() &&
+               (visible.front() == ' ' || visible.front() == '\t')) {
+            visible.remove_prefix(1U);
+        }
+        if (!visible.empty() && visible.front() != '#' &&
+            visible.front() != ';') {
+            std::size_t delimiter = line.find('=');
+            const bool equals_delimiter = delimiter != std::string_view::npos;
+            if (!equals_delimiter) {
+                delimiter = line.find(' ');
+            }
+            if (delimiter == std::string_view::npos) {
+                return ConfigurationValidationError{
+                    line_number, "Setting has no equals or space delimiter"};
+            }
+            const auto parsed = parse_sd_config_line(line);
+            if (!parsed.has_value()) {
+                return ConfigurationValidationError{
+                    line_number,
+                    "Setting is not accepted by the configuration parser"};
+            }
+
+            std::string_view key = line.substr(0U, delimiter);
+            while (!key.empty() &&
+                   (key.back() == ' ' || key.back() == '\t')) {
+                key.remove_suffix(1U);
+            }
+            if (key.empty()) {
+                return ConfigurationValidationError{line_number,
+                                                    "Setting key is empty"};
+            }
+            if (key.size() > 63U) {
+                return ConfigurationValidationError{
+                    line_number, "Setting key exceeds 63 bytes"};
+            }
+
+            std::string_view value = line.substr(delimiter + 1U);
+            while (!value.empty() && value.front() == ' ') {
+                value.remove_prefix(1U);
+            }
+            if (equals_delimiter) {
+                while (!value.empty() && value.front() == '\t') {
+                    value.remove_prefix(1U);
+                }
+            }
+            const std::size_t comment = value.find('#');
+            if (comment != std::string_view::npos) {
+                value = value.substr(0U, comment);
+            }
+            while (value.size() >= 2U && is_ascii_whitespace(value.back())) {
+                value.remove_suffix(1U);
+            }
+            if (value.size() > 255U) {
+                return ConfigurationValidationError{
+                    line_number, "Setting value exceeds 255 bytes"};
+            }
+        }
+
+        if (newline == std::string_view::npos) break;
+        cursor = newline + 1U;
+        ++line_number;
+    }
+    return std::nullopt;
+}
+
 std::optional<ConfigurationEntry> parse_live_config_chunk(BytesView chunk) {
     if (chunk.size() == 0U || chunk[0] == ';' || chunk[0] == '\n' ||
         chunk[0] == '\r') {

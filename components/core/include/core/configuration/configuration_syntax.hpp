@@ -20,11 +20,27 @@ struct ConfigurationEntry {
     std::string value;
 };
 
+/** One source line that cannot be consumed without loss or ambiguity. */
+struct ConfigurationValidationError {
+    /// One-based physical line number in the submitted file.
+    std::size_t line_number;
+    /// Stable user-facing explanation of the rejected syntax.
+    std::string reason;
+};
+
 /** Computes the wrapping 16-bit configuration selector hash from CFG-015. */
 std::uint16_t configuration_hash(std::string_view text);
 
 /** Parses one persisted configuration line using delimiter and comment rules. */
 std::optional<ConfigurationEntry> parse_sd_config_line(std::string_view line);
+
+/** Validates a complete editable config.txt before replacing the active file.
+ *
+ * Blank lines and hash or semicolon comments are accepted. Active lines must
+ * fit the legacy read/key/value bounds and parse without silent truncation.
+ */
+std::optional<ConfigurationValidationError> validate_sd_configuration(
+    std::string_view content);
 
 /** Parses a controller live-view chunk while retaining inline comments. */
 std::optional<ConfigurationEntry> parse_live_config_chunk(BytesView chunk);

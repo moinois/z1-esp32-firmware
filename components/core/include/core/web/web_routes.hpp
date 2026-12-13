@@ -12,6 +12,7 @@ enum class HttpRoute {
     firmware_info,
     wifi_diagnostics,
     configuration,
+    configuration_raw,
     gcodes_collection,
     gcode_file,
     application_update,

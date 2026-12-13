@@ -45,6 +45,12 @@ public:
     /// Updates one complete key without adding a configuration namespace.
     bool set_raw_key(std::string_view key, std::string_view value) const;
 
+    /// Returns the active configuration file without parsing or normalization.
+    std::optional<std::string> read_raw() const;
+
+    /// Replaces the complete configuration file through the shared temp path.
+    bool replace_raw(std::string_view content) const;
+
     /// Returns complete source lines for protocols that require raw records.
     std::vector<std::string> read_lines() const;
 
