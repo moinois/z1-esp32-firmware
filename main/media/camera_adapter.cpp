@@ -135,6 +135,13 @@ bool CameraAdapter::set_frame_dimensions(
 }
 
 std::optional<firmware::core::ByteVector> CameraAdapter::capture_jpeg() {
+    // LIVE-010 leaves the driver unavailable until the first live-video
+    // initialization trigger. Recording may already be requested at that
+    // point; treat the capture as the ordinary REC-007 failure instead of
+    // calling into an uninitialized esp32-camera driver.
+    if (!initialized_) {
+        return std::nullopt;
+    }
     camera_fb_t* frame = esp_camera_fb_get();
     if (frame == nullptr) {
         ESP_LOGW(tag, "Camera capture returned no frame");

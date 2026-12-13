@@ -1418,7 +1418,8 @@ before and after comment-only playback for RUN-033 and RUN-034. A separate
 camera case enables recording only around a unique comment-only play file,
 waits for inactive segment closure, downloads the resulting source-named AVI,
 validates its complete header, JPEG padding, frame count, and `idx1` entries,
-proves both coordinate vectors unchanged, and removes every unique artifact.
+retains both coordinate vectors, proves the declared connected axes unchanged,
+and removes every unique artifact.
 
 A mock-only retention case creates three timestamp-separated 112 KiB `.avi`
 files on the volatile FAT volume. It waits for the production 60-second
@@ -1444,3 +1445,56 @@ its exact release constants are statically verified, while OTA behavior remains
 covered separately. The resulting matrix has 8 `Pending fixture`, 87 `Skipped`,
 and 15 `Not required` rows. No target was powered, flashed, or exercised during
 this preparation.
+
+## Corrected target line reads and physical recording closure (2026-12-13)
+
+The first initialized-camera recording run exposed an LPC alarm with
+`ERROR: Invalid number in expression, e`. A temporary UART trace captured the
+exact ESP transmit frames before the UART driver and proved that the corruption
+already existed in ESP output: the target source adapter supplied arbitrary
+129-byte `fread` blocks instead of chunks ending at LF, EOF, or the PLAY-014
+limit. `PlayLineReader` consequently normalized parts of adjacent lines as one
+logical line. The production POSIX adapter now supplies an LF-bounded read for
+streamed play while retaining the existing byte-oriented reads for other file
+operations. The normative specification was not changed.
+
+The same investigation found that recording could request a frame before the
+first LIVE-010 camera initialization trigger. The production camera adapter now
+returns ordinary capture failure while uninitialized rather than calling the
+ESP camera driver. The physical pre-initialization case observed repeated
+`E:0,1,1` activity, no controller alarm, stable connected XYZ coordinates, and
+the permitted absence of a segment. A-axis values remain recorded but are not
+used as motion evidence because that optional axis is physically disconnected.
+
+Host CTest, the HIL configuration tests, Python compilation and collection,
+and the ESP32-S3 release build passed. The application image was 1,484,768
+bytes, left 9 percent of the normative OTA slot free, and had SHA-256
+`4c0698ab31a0db9feec92bcb056374cf372fb1e73c117bf78a8a6553b63efef9`.
+One approved HTTP OTA upload returned the exact success response; the TCP
+service disappearance and return were both observed, and the post-reboot
+controller preflight passed.
+
+Fail-first review found zero `FAIL` entries in each final report:
+
+- `build/hil/z1-post-fix-comment-play-512-pass.json` completed 512 lines in
+  4.012 seconds (127.6 lines/s), advanced power-on seconds from 57,302 to
+  57,307 and play seconds from 1,127 to 1,130, and left connected XYZ stable;
+- `build/hil/z1-post-fix-recording-before-camera-init.json` covered the
+  uninitialized-camera failure path without disturbing the controller;
+- `build/hil/z1-post-fix-recording-initialized-camera.json` created and
+  validated one 2,124,824-byte AVI containing 34 indexed 1600x1200 JPEG frames,
+  then removed the unique source and recording artifacts;
+- `build/hil/z1-controller-running-retained-progress-pass.json` proved the
+  REC-002 controller-running alternative after ESP play status was already
+  stopped: retained LPC `|P:` plus `M951` produced `E:0,1,1`, and `M952`
+  restored `E:0,0,0`.
+
+A separate diagnostic attempt confirmed that `G28.2` propagates `Home` and
+returns to `Idle` but does not expose the `|P:` marker that STAT-006 defines as
+controller-running. Homing is therefore not an eligible substitute for this
+recording condition and no additional machine movement is required for REC-002
+coverage. Failed exploratory reports remain under `build/hil/` as diagnostic
+history and are not superseded or counted as passing evidence.
+
+After the final run, Z1 mains power was disabled and the Shelly reported the
+output off at 0 W.

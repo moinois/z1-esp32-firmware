@@ -23,6 +23,7 @@ CONFIGURABLE_KEYS = frozenset(
         "Z1_HIL_CAMERA",
         "Z1_HIL_CAN",
         "Z1_HIL_COMMUNITY_VERSION",
+        "Z1_HIL_CONNECTED_AXES",
         "Z1_HIL_CONTROLLER",
         "Z1_HIL_CONTROLLER_VERSION",
         "Z1_HIL_HOST",

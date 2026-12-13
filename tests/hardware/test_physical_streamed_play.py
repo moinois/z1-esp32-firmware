@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import http.client
 import os
 import re
 import time
@@ -31,6 +32,7 @@ _CONTROLLER_RX_ALARM = (
 )
 _PLAY_TIMEOUT_SECONDS = 90.0
 _PLAY_STATUS_INTERVAL_SECONDS = 0.25
+_AXIS_NAMES = "XYZAB"
 
 
 def _require_physical_playback() -> None:
@@ -62,6 +64,38 @@ def _coordinates(status: bytes) -> dict[bytes, tuple[float, ...]]:
     return vectors
 
 
+def _connected_axis_indices() -> tuple[int, ...]:
+    """Returns explicitly declared physical axes for no-motion assertions."""
+
+    declared = os.getenv("Z1_HIL_CONNECTED_AXES")
+    if declared is None:
+        pytest.skip(
+            "movement-free coordinate checks require Z1_HIL_CONNECTED_AXES"
+        )
+    axes = declared.upper()
+    assert axes and len(set(axes)) == len(axes), axes
+    assert set("XYZ").issubset(axes), axes
+    assert all(axis in _AXIS_NAMES for axis in axes), axes
+    return tuple(_AXIS_NAMES.index(axis) for axis in axes)
+
+
+def _assert_connected_axes_unchanged(
+    before: dict[bytes, tuple[float, ...]],
+    after: dict[bytes, tuple[float, ...]],
+    connected_indices: tuple[int, ...],
+) -> None:
+    """Requires exact stability only for physically connected fixture axes."""
+
+    for coordinate_kind in (b"MPos", b"WPos"):
+        for index in connected_indices:
+            assert after[coordinate_kind][index] == before[coordinate_kind][index], (
+                coordinate_kind,
+                _AXIS_NAMES[index],
+                before[coordinate_kind][index],
+                after[coordinate_kind][index],
+            )
+
+
 def _require_recording_storage_headroom(status: bytes) -> None:
     """Avoids a fixture-triggered recording near the retention threshold."""
 
@@ -75,6 +109,26 @@ def _require_recording_storage_headroom(status: bytes) -> None:
             "physical recording requires SD use below 60 percent so the "
             "fixture cannot approach the 65-percent retention threshold"
         )
+
+
+def _require_uninitialized_camera(tcp_host: str) -> None:
+    """Proves the physical camera driver has not been initialized this boot."""
+
+    connection = http.client.HTTPConnection(tcp_host, 80, timeout=5.0)
+    try:
+        connection.request(
+            "POST",
+            "/api/camera/resolution",
+            body=b'{"resolution":10}',
+            headers={"Content-Type": "application/json"},
+        )
+        response = connection.getresponse()
+        body = response.read()
+    finally:
+        connection.close()
+    if response.status == 200:
+        pytest.skip("camera was already initialized during this boot")
+    assert (response.status, body) == (500, b"Failed to set framesize")
 
 
 def _idle_status(client: TcpProtocolClient) -> bytes:
@@ -164,7 +218,9 @@ def _remove_path(client: TcpProtocolClient, path: str) -> None:
     ]
 
 
-def _validate_recorded_avi(data: bytes) -> dict[str, int]:
+def _validate_recorded_avi(
+    data: bytes, *, require_frames: bool = True
+) -> dict[str, int]:
     """Validates the physical recording against AVI-010 through AVI-013."""
 
     def little_u32(offset: int) -> int:
@@ -181,7 +237,8 @@ def _validate_recorded_avi(data: bytes) -> dict[str, int]:
     assert little_u32(32) == 100000
     assert little_u32(40) == 0x800 and little_u32(44) == 0x810
     frame_count = little_u32(48)
-    assert frame_count > 0
+    if require_frames:
+        assert frame_count > 0
     assert little_u32(56) == 1 and little_u32(60) == 0x800
     assert data[88:92] == b"LIST" and little_u32(92) == 0x74
     assert data[96:100] == b"strl"
@@ -280,8 +337,9 @@ def test_physical_comment_only_streamed_play_roundtrip(
     _require_physical_playback()
     control = TcpProtocolClient(tcp_host)
     status = TcpProtocolClient(tcp_host)
+    connected_indices = _connected_axis_indices()
     path = f"/sd/Z1PLAY{uuid.uuid4().hex[:4].upper()}.NC"
-    line_count = int(os.getenv("Z1_HIL_PLAY_LINE_COUNT", "128"))
+    line_count = int(os.getenv("Z1_HIL_PLAY_LINE_COUNT", "512"))
     assert line_count > 0
     # Comments are parsed but cannot command axes, spindle, tool, or accessories.
     content = b"".join(
@@ -360,14 +418,176 @@ def test_physical_comment_only_streamed_play_roundtrip(
                 },
                 "runtime_before": runtime_before,
                 "runtime_after": runtime_after,
+                "connected_axes": [
+                    _AXIS_NAMES[index] for index in connected_indices
+                ],
             }
         )
-        assert after_coordinates == before_coordinates
+        _assert_connected_axes_unchanged(
+            before_coordinates, after_coordinates, connected_indices
+        )
         assert runtime_after[0] > runtime_before[0]
         assert runtime_after[1] > runtime_before[1]
     finally:
         control.close()
         status.close()
+
+
+@pytest.mark.hardware
+@pytest.mark.mutating
+@pytest.mark.timeout(180)
+@pytest.mark.controller
+@pytest.mark.camera
+@pytest.mark.sd
+@pytest.mark.tcp
+@pytest.mark.requirement("LIVE-010")
+@pytest.mark.requirement("REC-001")
+@pytest.mark.requirement("REC-002")
+@pytest.mark.requirement("REC-007")
+@pytest.mark.requirement("REC-008")
+@pytest.mark.requirement("REC-009")
+@pytest.mark.requirement("RUN-050")
+def test_recording_before_camera_initialization_preserves_comment_play(
+    tcp_host: str,
+    hil_evidence,
+) -> None:
+    """Treats pre-LIVE-010 capture as failure without disrupting the LPC."""
+
+    assert os.environ["Z1_ALLOW_MUTATION"] == "1"
+    _require_physical_playback()
+    _require_uninitialized_camera(tcp_host)
+    control = TcpProtocolClient(tcp_host)
+    status = TcpProtocolClient(tcp_host)
+    machine_status = TcpProtocolClient(tcp_host)
+    connected_indices = _connected_axis_indices()
+    suffix = uuid.uuid4().hex[:6].upper()
+    base = f"Z1PRE{suffix}"
+    source_path = f"/sd/{base}.NC"
+    content = b"".join(
+        f"; Z1 ESP32 pre-camera recording line {line:04d}\n".encode("ascii")
+        for line in range(512)
+    )
+    expected_prefix = f"{base}-"
+    created_names: set[str] = set()
+
+    try:
+        before_status = _idle_status(status)
+        _require_recording_storage_headroom(before_status)
+        before_coordinates = _coordinates(before_status)
+        names_before = _video_names(control)
+        with temporary_file_replacement(control, source_path, content):
+            enabled = control.exchange(GENERAL_COMMAND, b"M951", 5.0)
+            assert any(
+                frame.frame_type == GENERAL_COMMAND and frame.payload == b"ok\n"
+                for frame in enabled
+            )
+            try:
+                control.send(
+                    GENERAL_COMMAND, f"play {source_path}".encode("ascii")
+                )
+                saw_running = False
+                recording_active_samples = 0
+                deadline = time.monotonic() + _PLAY_TIMEOUT_SECONDS
+                while time.monotonic() < deadline:
+                    payload = _play_status(status, hil_evidence)
+                    status_frames = machine_status.exchange(
+                        SINGLE_COMMAND, b"?", 5.0
+                    )
+                    _record_frames(
+                        hil_evidence,
+                        "pre-camera-recording-machine-status",
+                        status_frames,
+                    )
+                    machine_payload = _payload_for(status_frames, MACHINE_STATUS)
+                    machine_state = (
+                        machine_payload[1:].partition(b"|")[0]
+                        if machine_payload.startswith(b"<")
+                        else b""
+                    )
+                    if machine_state == b"Alarm":
+                        control_frames = control.receive(1.0)
+                        _record_frames(
+                            hil_evidence,
+                            "pre-camera-recording-controller-output",
+                            control_frames,
+                        )
+                        pytest.fail(
+                            "controller entered Alarm during pre-camera "
+                            f"recording play: {control_frames!r}"
+                        )
+                    if b"|E:0,1,1," in machine_payload:
+                        recording_active_samples += 1
+                    if payload != b"|":
+                        saw_running = True
+                    elif saw_running:
+                        break
+                    time.sleep(_PLAY_STATUS_INTERVAL_SECONDS)
+                assert saw_running
+                assert recording_active_samples >= 3
+                assert payload == b"|"
+            finally:
+                stopped = control.exchange(GENERAL_COMMAND, b"M952", 5.0)
+                assert any(
+                    frame.frame_type == GENERAL_COMMAND
+                    and frame.payload == b"ok\n"
+                    for frame in stopped
+                )
+                _abort_active_play(control, status, hil_evidence)
+
+            # The physical fixture has no interval override, so REC-009 closes
+            # its zero-frame segment after 31 one-second inactive intervals.
+            time.sleep(35.0)
+            names_after = _video_names(control)
+            created_names = {
+                name for name in names_after - names_before
+                if name.startswith(expected_prefix) and name.endswith(".avi")
+            }
+            assert len(created_names) <= 1, created_names
+            recording_path: str | None = None
+            summary: dict[str, int] | None = None
+            if created_names:
+                recording_name = next(iter(created_names))
+                assert re.fullmatch(
+                    rf"{re.escape(base)}-\d{{8}}_\d{{6}}\.avi", recording_name
+                )
+                recording_path = f"/sd/videos/{recording_name}"
+                summary = _validate_recorded_avi(
+                    download_file(control, recording_path, verify_md5=False),
+                    require_frames=False,
+                )
+                assert summary["frames"] == 0, summary
+
+        after_status = _idle_status(status)
+        _assert_connected_axes_unchanged(
+            before_coordinates, _coordinates(after_status), connected_indices
+        )
+        hil_evidence(
+            {
+                "operation": "pre-camera-recording-comment-play",
+                "source_path": source_path,
+                "camera_initialized": False,
+                "recording_active_samples": recording_active_samples,
+                "recording_path": recording_path,
+                "avi_summary": summary,
+            }
+        )
+    finally:
+        try:
+            control.exchange(GENERAL_COMMAND, b"M952", 5.0)
+        except Exception:
+            pass
+        try:
+            created_names.update(
+                name for name in _video_names(control)
+                if name.startswith(expected_prefix) and name.endswith(".avi")
+            )
+        except Exception:
+            pass
+        for name in created_names:
+            _remove_path(control, f"/sd/videos/{name}")
+        control.close()
+        status.close()
+        machine_status.close()
 
 
 @pytest.mark.hardware
@@ -393,6 +613,7 @@ def test_physical_comment_only_streamed_play_roundtrip(
 def test_physical_comment_play_records_named_valid_avi(
     tcp_host: str,
     hil_evidence,
+    physical_camera_fixture: None,
 ) -> None:
     """Records camera frames during movement-free play and validates the AVI."""
 
@@ -400,6 +621,8 @@ def test_physical_comment_play_records_named_valid_avi(
     _require_physical_playback()
     control = TcpProtocolClient(tcp_host)
     status = TcpProtocolClient(tcp_host)
+    machine_status = TcpProtocolClient(tcp_host)
+    connected_indices = _connected_axis_indices()
     suffix = uuid.uuid4().hex[:6].upper()
     base = f"Z1REC{suffix}"
     source_path = f"/sd/{base}.NC"
@@ -429,6 +652,29 @@ def test_physical_comment_play_records_named_valid_avi(
                 deadline = time.monotonic() + _PLAY_TIMEOUT_SECONDS
                 while time.monotonic() < deadline:
                     payload = _play_status(status, hil_evidence)
+                    status_frames = machine_status.exchange(
+                        SINGLE_COMMAND, b"?", 5.0
+                    )
+                    _record_frames(
+                        hil_evidence, "recording-machine-status", status_frames
+                    )
+                    machine_payload = _payload_for(status_frames, MACHINE_STATUS)
+                    machine_state = (
+                        machine_payload[1:].partition(b"|")[0]
+                        if machine_payload.startswith(b"<")
+                        else b""
+                    )
+                    if machine_state == b"Alarm":
+                        control_frames = control.receive(1.0)
+                        _record_frames(
+                            hil_evidence,
+                            "recording-play-controller-output",
+                            control_frames,
+                        )
+                        pytest.fail(
+                            "controller entered Alarm during comment-only "
+                            f"recording play: {control_frames!r}"
+                        )
                     if payload != b"|":
                         saw_running = True
                     elif saw_running:
@@ -461,7 +707,7 @@ def test_physical_comment_play_records_named_valid_avi(
                 rf"{re.escape(base)}-\d{{8}}_\d{{6}}\.avi", recording_name
             )
             recording_path = f"/sd/videos/{recording_name}"
-            avi = download_file(control, recording_path)
+            avi = download_file(control, recording_path, verify_md5=False)
             summary = _validate_recorded_avi(avi)
             hil_evidence(
                 {
@@ -473,12 +719,153 @@ def test_physical_comment_play_records_named_valid_avi(
             )
 
         after_status = _idle_status(status)
-        assert _coordinates(after_status) == before_coordinates
+        _assert_connected_axes_unchanged(
+            before_coordinates, _coordinates(after_status), connected_indices
+        )
     finally:
         try:
             control.exchange(GENERAL_COMMAND, b"M952", 5.0)
         except Exception:
             pass
+        try:
+            created_names.update(
+                name for name in _video_names(control)
+                if name.startswith(expected_prefix) and name.endswith(".avi")
+            )
+        except Exception:
+            pass
+        for name in created_names:
+            _remove_path(control, f"/sd/videos/{name}")
+        control.close()
+        status.close()
+        machine_status.close()
+
+
+@pytest.mark.hardware
+@pytest.mark.mutating
+@pytest.mark.controller
+@pytest.mark.sd
+@pytest.mark.tcp
+@pytest.mark.requirement("STAT-006")
+@pytest.mark.requirement("REC-001")
+@pytest.mark.requirement("REC-002")
+@pytest.mark.requirement("RUN-050")
+def test_stopped_play_with_retained_progress_exposes_controller_running_status(
+    tcp_host: str,
+    hil_evidence,
+) -> None:
+    """Isolates controller-running recording after streamed play has stopped."""
+
+    assert os.environ["Z1_ALLOW_MUTATION"] == "1"
+    _require_physical_playback()
+    control = TcpProtocolClient(tcp_host)
+    status = TcpProtocolClient(tcp_host)
+    base = f"Z1CTRL{uuid.uuid4().hex[:6].upper()}"
+    source_path = f"/sd/{base}.NC"
+    content = b"".join(
+        f"; Z1 ESP32 retained controller progress {line:04d}\n".encode(
+            "ascii"
+        )
+        for line in range(64)
+    )
+    expected_prefix = f"{base}-"
+    created_names: set[str] = set()
+    recording_was_enabled = False
+    cleanup_waited = False
+
+    try:
+        disabled = control.exchange(GENERAL_COMMAND, b"M952", 5.0)
+        assert any(
+            frame.frame_type == GENERAL_COMMAND and frame.payload == b"ok\n"
+            for frame in disabled
+        )
+        idle_status = _idle_status(status)
+        if b"|P:" in idle_status:
+            pytest.skip(
+                "controller retains an earlier running marker; power-cycle "
+                "the fixture before isolating a new progress transition"
+            )
+        assert b"|E:0,0,0," in idle_status, idle_status
+        _require_recording_storage_headroom(idle_status)
+        names_before = _video_names(control)
+
+        with temporary_file_replacement(control, source_path, content):
+            control.send(
+                GENERAL_COMMAND, f"play {source_path}".encode("ascii")
+            )
+            saw_running = False
+            deadline = time.monotonic() + _PLAY_TIMEOUT_SECONDS
+            while time.monotonic() < deadline:
+                play_payload = _play_status(status, hil_evidence)
+                if play_payload != b"|":
+                    saw_running = True
+                elif saw_running:
+                    break
+                time.sleep(_PLAY_STATUS_INTERVAL_SECONDS)
+            assert saw_running
+            assert play_payload == b"|"
+            _abort_active_play(control, status, hil_evidence)
+
+            retained_status = _idle_status(status)
+            if b"|P:" not in retained_status:
+                pytest.skip(
+                    "controller cleared its progress marker when play stopped"
+                )
+            assert b"|E:0,0,0," in retained_status, retained_status
+            assert _play_status(status, hil_evidence) == b"|"
+
+            enabled = control.exchange(GENERAL_COMMAND, b"M951", 5.0)
+            assert any(
+                frame.frame_type == GENERAL_COMMAND
+                and frame.payload == b"ok\n"
+                for frame in enabled
+            )
+            recording_was_enabled = True
+            active_status = _idle_status(status)
+            assert b"|P:" in active_status, active_status
+            assert b"|E:0,1,1," in active_status, active_status
+            assert _play_status(status, hil_evidence) == b"|"
+
+            stopped = control.exchange(GENERAL_COMMAND, b"M952", 5.0)
+            assert any(
+                frame.frame_type == GENERAL_COMMAND
+                and frame.payload == b"ok\n"
+                for frame in stopped
+            )
+            final_status = _idle_status(status)
+            assert b"|P:" in final_status, final_status
+            assert b"|E:0,0,0," in final_status, final_status
+
+            # A recording segment may already have opened before M952. Keep
+            # the source path stable until REC-009 has closed that segment,
+            # then remove any unique fixture artifact without relying on its
+            # camera-frame count.
+            time.sleep(35.0)
+            cleanup_waited = True
+            names_after = _video_names(control)
+            created_names = {
+                name for name in names_after - names_before
+                if name.startswith(expected_prefix) and name.endswith(".avi")
+            }
+            assert len(created_names) <= 1, created_names
+            hil_evidence(
+                {
+                    "operation": "retained-controller-progress-recording-status",
+                    "source_path": source_path,
+                    "streamed_play_status": play_payload.decode("ascii"),
+                    "retained_status": retained_status.decode("ascii"),
+                    "active_status": active_status.decode("ascii"),
+                    "final_status": final_status.decode("ascii"),
+                    "recording_artifacts": sorted(created_names),
+                }
+            )
+    finally:
+        try:
+            control.exchange(GENERAL_COMMAND, b"M952", 5.0)
+        except Exception:
+            pass
+        if recording_was_enabled and not cleanup_waited:
+            time.sleep(35.0)
         try:
             created_names.update(
                 name for name in _video_names(control)

@@ -88,6 +88,26 @@ std::optional<firmware::core::ByteVector> PosixFile::read(
     return data;
 }
 
+std::optional<firmware::core::ByteVector> PosixFile::read_line_chunk(
+    std::size_t maximum_size) {
+    if (file_ == nullptr) return std::nullopt;
+    firmware::core::ByteVector data;
+    data.reserve(maximum_size);
+    while (data.size() < maximum_size) {
+        const int value = std::fgetc(file_);
+        if (value == EOF) {
+            if (std::ferror(file_) != 0) {
+                log_sd_access_failure("read line", path_, errno);
+                return std::nullopt;
+            }
+            break;
+        }
+        data.push_back(static_cast<std::uint8_t>(value));
+        if (value == '\n') break;
+    }
+    return data;
+}
+
 std::optional<firmware::core::ByteVector> PosixFile::read_at(
     std::uint64_t offset, std::size_t maximum_size) {
     if (file_ == nullptr || offset > static_cast<std::uint64_t>(LONG_MAX) ||

@@ -28,7 +28,7 @@ endurance evidence rather than known missing production modules.
 - [HIL status](docs/hardware-testing.md) — current fixture coverage and how to run it.
 - [Controller command safety](docs/controller-command-safety.md) — source-reviewed read-only queries and separately gated motion commands.
 
-Current verification: 862 portable C++ tests and 96 Python tooling/build tests
+Current verification: 862 portable C++ tests and 102 Python tooling/build tests
 plus 11 Python subtests pass.
 The latest coverage snapshot is 96.20% lines, 98.52% functions, and 86.69%
 branches. See the linked documents for the evidence boundary; a successful build

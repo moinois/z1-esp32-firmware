@@ -26,6 +26,9 @@ public:
     std::optional<std::uint64_t> size();
     std::int64_t signed_size();
     std::optional<firmware::core::ByteVector> read(std::size_t maximum_size);
+    /// Reads through LF, EOF, or the supplied PLAY-014 chunk limit.
+    std::optional<firmware::core::ByteVector> read_line_chunk(
+        std::size_t maximum_size);
     std::optional<firmware::core::ByteVector> read_at(
         std::uint64_t offset, std::size_t maximum_size);
     std::optional<firmware::core::ByteVector> read_at_ignoring_seek_failure(

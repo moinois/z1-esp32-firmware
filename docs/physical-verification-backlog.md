@@ -16,8 +16,8 @@ endurance characterization are classified separately in
 
 | Actionability | Rows |
 |---|---:|
-| Existing physical evidence with a firmware-relevant residual | 19 |
-| No qualifying physical evidence yet | 8 |
+| Existing physical evidence with a firmware-relevant residual | 14 |
+| No qualifying physical evidence yet | 6 |
 
 ## Current Z1 and ordinary host interaction
 
@@ -30,22 +30,15 @@ gates.
 - [OWN-005--OWN-007 streamed-play ownership](physical-verification-evidence.md#phys-079a)
 - [UPD-051, UPD-054 controller-update progress and completion display](physical-verification-evidence.md#phys-106a)
 - [RUN-021--RUN-023 wall-clock setting and side effects](physical-verification-evidence.md#phys-112a)
-- [RUN-033 streamed-play machine-time counter](physical-verification-evidence.md#phys-113a)
-- [RUN-050 aggregated runtime activity status](physical-verification-evidence.md#phys-115)
 - [PROJ-WEBUI-001 configuration web interface](physical-verification-evidence.md#phys-148)
-- [REC-002 recording eligibility policy](physical-verification-evidence.md#phys-166a)
 - [RUN-021--RUN-023 wall-clock set target adapter](physical-verification-evidence.md#phys-180a)
 - [NET-030--NET-033 TCP-local WLAN scan](physical-verification-evidence.md#phys-204)
-- [REC-001--REC-002 recording request state](physical-verification-evidence.md#phys-213)
-- [REC-002 recording condition policy](physical-verification-evidence.md#phys-214)
 - [PLAY-019--PLAY-020 streamed-play goto exchange](physical-verification-evidence.md#phys-099)
 - [DIAG-030 aggregate header diagnostics](physical-verification-evidence.md#phys-131)
 - [DIAG-031 persisted update recovery diagnostics](physical-verification-evidence.md#phys-132)
 - [DIAG-042 missing aggregate diagnostics](physical-verification-evidence.md#phys-141)
-- [REC-003--REC-010 recording segment policy](physical-verification-evidence.md#phys-165)
 - [REC-021--REC-024 filesystem adapter](physical-verification-evidence.md#phys-169)
 - [RUN-031 wall-clock first-boot bridge](physical-verification-evidence.md#phys-179)
-- [RUN-033--RUN-034 play-state bridge](physical-verification-evidence.md#phys-215)
 
 ## Ordinary external radio or network observation
 

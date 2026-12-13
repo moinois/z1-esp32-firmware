@@ -67,7 +67,7 @@ std::optional<firmware::application::PlayLineChunk> read_shared_play_chunk(
     if (active_play_file == nullptr || active_play_file->get() == nullptr) {
         return std::nullopt;
     }
-    auto bytes = active_play_file->read(maximum_size);
+    auto bytes = active_play_file->read_line_chunk(maximum_size);
     if (!bytes.has_value()) return std::nullopt;
     const bool end = std::feof(active_play_file->get()) != 0;
     return firmware::application::PlayLineChunk{std::move(*bytes), end};

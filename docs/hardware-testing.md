@@ -25,8 +25,8 @@ fault injection are recorded as `Skipped` in the
 | TCP, HTTP, and Wi-Fi | Four-client capacity, overflow and slot reuse, fragmentation, discovery, scans, diagnostics, static/API traffic, interrupted requests, credential persistence, and concurrent USB load | Long RF-loss, coexistence, and resource-endurance runs |
 | BLE and BLUFI | Machine-name advertising, GATT lifecycle, wire errors, DH/AES/CRC security, fragmentation, encrypted provisioning, concurrency, and post-OTA advertising recovery | Long RF coexistence and repeated provisioning endurance |
 | SD and configuration | Physical listing, configuration download/MD5, recoverable unique-name mutations, card removal/reinsertion, USB/TCP equality, and mock FAT fault paths | The implemented 65-percent periodic mock-retention case needs a target run; injected physical FAT/media failures and long write endurance remain outside it |
-| Controller and UART | Physical version, status, diagnostics, one representative ordinary LPC response, repeated and concurrent reads, homing-state propagation, completed controller firmware/configuration transfers, and movement-free streamed-play completion; all transfer error families through the controller mock | Electrical/timing faults, forced UART failures, and physical transfer error injection |
-| Camera and preview | Physical OV3660 JPEG streaming, reconnect/successor sessions, concurrent transports, and indexed AVI preview from physical SD | The implemented movement-free recording/AVI case needs a refreshed-image run; long recording and thermal/resource endurance remain |
+| Controller and UART | Physical version, status, diagnostics, one representative ordinary LPC response, repeated and concurrent reads, homing-state propagation, completed controller firmware/configuration transfers, corrected LF-bounded streamed-play completion, and isolated controller-running recording status; all transfer error families through the controller mock | Electrical/timing faults, forced UART failures, and physical transfer error injection |
+| Camera and preview | Physical OV3660 JPEG streaming, reconnect/successor sessions, concurrent transports, indexed AVI preview from physical SD, pre-initialization capture safety, and movement-free source-named AVI recording with real frames | Long recording and thermal/resource endurance |
 | OTA and persistence | Direct OTA across both partitions, rollback, receive-timeout recovery, SPIFFS replacement, identity/counter/Wi-Fi persistence, and mock NVS failures | Aggregate package with physical controller payload and repeated power-loss/endurance scenarios |
 | Web interface | Physical SPIFFS installation, assets, MIME types, configuration/diagnostics APIs, persistence, and error paths | Cross-browser visual and accessibility verification |
 | CANopen | Portable protocol, dictionary, SDO/PDO, heartbeat, error, M942, and target TWAI composition | Active CAN peer, bus timing, electrical levels, arbitration, and fault injection |
@@ -53,9 +53,10 @@ variable overrides the matching file entry for one run. Set `Z1_HIL_CONFIG` to
 use a different file.
 
 The loader accepts only the documented `Z1_HIL_*` keys and never executes file
-content. It rejects `Z1_ALLOW_MUTATION`, `Z1_ALLOW_DESTRUCTIVE`, and
-`Z1_RUN_LARGE_FILE_UPLOAD`: these safety permissions must remain explicit on
-the individual command that has been reviewed and authorized.
+content. It rejects `Z1_ALLOW_MOTION`, `Z1_ALLOW_MUTATION`,
+`Z1_ALLOW_DESTRUCTIVE`, and `Z1_RUN_LARGE_FILE_UPLOAD`: these safety
+permissions must remain explicit on the individual command that has been
+reviewed and authorized.
 
 Keep generated target artifacts below the repository's ignored `build/`
 directory. Use a named child per profile, such as `build/release-community/`
@@ -63,9 +64,17 @@ or `build/dev-mock-all/`, and write hardware reports below `build/hil/`. This
 keeps parallel builds distinguishable and makes complete cleanup possible from
 one known directory.
 
+`Z1_HIL_CONNECTED_AXES` declares which of `XYZAB` are physically connected on
+the selected machine. Movement-free playback records all five reported values
+but requires exact before/after stability only for the declared axes. This is
+required because optional disconnected rotary channels are not physical-motion
+evidence.
+
 `Z1_HIL_PLAY_LINE_COUNT` selects the positive number of comment-only lines in
-the physical streamed-play case. Its default is 128; larger values are useful
-for explicit throughput investigations but lengthen a mutating machine test.
+the physical streamed-play case. Its default is 512 so the physical runtime
+case spans at least one whole machine-time second on the reference Z1. Larger
+values are useful for explicit throughput investigations but lengthen a
+mutating machine test.
 
 ## Fixture profiles
 
@@ -205,6 +214,11 @@ python3 -m pytest \
 
 # Recoverable mutations
 Z1_ALLOW_MUTATION=1 python3 -m pytest tests/hardware -m mutating
+
+# Movement-free streamed-play, recording, and controller-running status
+Z1_ALLOW_MUTATION=1 python3 -m pytest \
+  tests/hardware/test_physical_streamed_play.py -v \
+  --hil-report build/hil/z1-physical-streamed-play.json
 
 # Non-conformance investigation of a reported large-upload boundary
 Z1_ALLOW_MUTATION=1 Z1_RUN_LARGE_FILE_UPLOAD=1 \
