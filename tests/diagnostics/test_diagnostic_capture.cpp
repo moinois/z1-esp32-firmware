@@ -3,9 +3,11 @@
 
 #include "application/diagnostics/diagnostic_capture.hpp"
 
+#include <atomic>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -43,6 +45,29 @@ public:
     bool buffer_available = true;
     DiagnosticTime time{2026U, 7U, 20U, 1U, 2U, 3U, 4U, 1234U};
     std::vector<ByteVector> printed;
+};
+
+class ContendedDiagnosticCapturePort final : public DiagnosticCapturePort {
+public:
+    void print(firmware::core::BytesView) override {
+        printed.fetch_add(1U, std::memory_order_relaxed);
+    }
+
+    bool record_buffer_available() override {
+        buffer_check_entered.store(true, std::memory_order_release);
+        while (!release_buffer_check.load(std::memory_order_acquire)) {
+            std::this_thread::yield();
+        }
+        return true;
+    }
+
+    DiagnosticTime current_time() override {
+        return {2026U, 7U, 20U, 1U, 2U, 3U, 4U, 1234U};
+    }
+
+    std::atomic<std::size_t> printed{0U};
+    std::atomic<bool> buffer_check_entered{false};
+    std::atomic<bool> release_buffer_check{false};
 };
 
 }  // namespace
@@ -89,6 +114,28 @@ TEST_CASE(log_003_queue_holds_48_records_and_buffer_exhaustion_does_not_block_pr
     unavailable.capture("line\n", {}, port);
     REQUIRE_EQ(unavailable.pending_count(), 0U);
     REQUIRE_EQ(port.printed.size(), 50U);
+}
+
+TEST_CASE(log_003_concurrent_capture_prints_but_does_not_wait_for_sd_queue_access) {
+    DiagnosticCapture capture;
+    ContendedDiagnosticCapturePort port;
+    capture.set_logging_active(true);
+
+    std::thread owner([&capture, &port] {
+        capture.capture("owner\n", {}, port);
+    });
+    while (!port.buffer_check_entered.load(std::memory_order_acquire)) {
+        std::this_thread::yield();
+    }
+
+    capture.capture("contended\n", {}, port);
+    port.release_buffer_check.store(true, std::memory_order_release);
+    owner.join();
+
+    REQUIRE_EQ(port.printed.load(std::memory_order_relaxed), 2U);
+    REQUIRE_EQ(capture.pending_count(), 1U);
+    REQUIRE_EQ(text(*capture.take_pending()),
+               std::string("[2026-07-20 01:02:03.004] owner\n"));
 }
 
 TEST_CASE(log_004_recursive_or_low_stack_capture_bypasses_sd_copying) {

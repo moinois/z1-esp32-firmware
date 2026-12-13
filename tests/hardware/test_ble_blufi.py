@@ -55,6 +55,11 @@ def _matches_blufi_name(name: str | None) -> bool:
     return name == expected if expected is not None else name.startswith(BLUFI_NAME_PREFIX)
 
 
+def _matches_blufi_address(address: str) -> bool:
+    expected = os.getenv("Z1_HIL_BLE_ADDRESS")
+    return expected is None or address.casefold() == expected.casefold()
+
+
 def _wait_for_diagnostic_port(previous: str, timeout: float = 20.0) -> str:
     """Returns the usable diagnostic serial port after a target reset.
 
@@ -97,8 +102,9 @@ async def _find_blufi():
             f"permission for the terminal/Codex process: {error}"
         )
     for device, advertisement in devices.values():
-        if _matches_blufi_name(device.name) or _matches_blufi_name(
-            advertisement.local_name
+        if _matches_blufi_address(device.address) and (
+            _matches_blufi_name(device.name)
+            or _matches_blufi_name(advertisement.local_name)
         ):
             return device, advertisement
     return None
@@ -112,7 +118,13 @@ async def _require_blufi():
         found = await asyncio.wait_for(_find_blufi(), timeout=15.0)
     except asyncio.TimeoutError as error:
         raise AssertionError("BLUFI scan did not complete within 15 seconds") from error
-    expected = _expected_blufi_name() or f"{BLUFI_NAME_PREFIX}<machine-name>"
+    expected_name = _expected_blufi_name() or f"{BLUFI_NAME_PREFIX}<machine-name>"
+    expected_address = os.getenv("Z1_HIL_BLE_ADDRESS")
+    expected = (
+        f"{expected_name} at {expected_address}"
+        if expected_address is not None
+        else expected_name
+    )
     assert found is not None, f"{expected} was not advertised within 10 seconds"
     return found
 
@@ -557,7 +569,9 @@ def test_blufi_custom_data_is_mirrored_to_physical_sd_log(protocol_client) -> No
             assert acknowledgement == b"\x00\x04\x00\x01\x00"
             await asyncio.sleep(0.2)
 
-    with temporary_file_replacement(protocol_client, "/sd/serial.log", b""):
+    # File-transfer downloads reject zero-block geometry, so keep the opt-in
+    # sentinel nonempty while preserving its role as a passive log mirror.
+    with temporary_file_replacement(protocol_client, "/sd/serial.log", b"\n"):
         asyncio.run(send_custom_data())
         time.sleep(0.5)
         log = download_file(protocol_client, "/sd/serial.log", verify_md5=False)
@@ -652,6 +666,68 @@ def test_blufi_invalid_security_negotiation_reports_exact_errors() -> None:
             assert _assert_plain_frame(zero_length, 0x12, sequence=1) == b"\x05"
 
     asyncio.run(validate())
+
+
+@pytest.mark.hardware
+@pytest.mark.mutating
+@pytest.mark.ble
+@pytest.mark.sd
+@pytest.mark.requirement("LOG-001")
+@pytest.mark.requirement("DIAG-044")
+def test_blufi_security_diagnostics_are_rendered_to_target_log(
+    protocol_client, hil_evidence
+) -> None:
+    """Captures representative BLUFI_SEC records through the target SD mirror."""
+
+    _require_ble_fixture()
+    assert os.environ["Z1_ALLOW_MUTATION"] == "1"
+    expected_messages = (
+        b"DH security init done",
+        b"Invalid negotiate data format",
+        b"DH security deinit done",
+    )
+
+    async def trigger_security_diagnostics() -> None:
+        from bleak import BleakClient
+
+        # The static security context is initialized before the first client.
+        # Disconnecting that client deinitializes it; the second connection
+        # therefore exercises and records the explicit reinitialization path.
+        for _ in range(2):
+            device, _ = await _require_blufi()
+            async with BleakClient(device, timeout=10.0) as client:
+                too_short = await _request_frame(
+                    client, b"\x01\x00\x00\x01\x00"
+                )
+                assert _assert_plain_frame(too_short, 0x12) == b"\x09"
+            await asyncio.sleep(0.25)
+
+    listing = protocol_client.exchange(
+        GENERAL_COMMAND, b"ls /sd/.logs", timeout_seconds=5.0
+    )
+    assert any(
+        b"GeneralInfo.log" in frame.payload for frame in listing
+    ), listing
+
+    with temporary_file_replacement(protocol_client, "/sd/serial.log", b"\n"):
+        asyncio.run(trigger_security_diagnostics())
+        deadline = time.monotonic() + 8.0
+        records = b""
+        while time.monotonic() < deadline:
+            time.sleep(0.25)
+            records = download_file(
+                protocol_client, "/sd/serial.log", verify_md5=False
+            )
+            if all(message in records for message in expected_messages):
+                break
+        assert b"BLUFI_SEC" in records
+        for message in expected_messages:
+            assert message in records
+    hil_evidence({
+        "operation": "blufi-security-target-diagnostics",
+        "tag": "BLUFI_SEC",
+        "messages": [message.decode("ascii") for message in expected_messages],
+    })
 
 
 @pytest.mark.hardware

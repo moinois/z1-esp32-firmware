@@ -11,6 +11,7 @@
 
 using firmware::application::DiagnosticCapture;
 using firmware::application::DiagnosticCapturePort;
+using firmware::application::DiagnosticDirectoryCreateResult;
 using firmware::application::DiagnosticLogPort;
 using firmware::application::DiagnosticLogWriter;
 using firmware::application::DiagnosticTime;
@@ -26,6 +27,18 @@ std::string text(const ByteVector& value) {
 // Records file lifecycle and returns configurable write and open results.
 class FakeDiagnosticLogPort final : public DiagnosticLogPort {
 public:
+    bool directory_exists(std::string_view path) override {
+        events.emplace_back("exists:" + std::string(path));
+        return directory_present;
+    }
+
+    DiagnosticDirectoryCreateResult create_directory(
+        std::string_view path, std::uint32_t mode) override {
+        events.emplace_back("mkdir:" + std::string(path) + ":" +
+                            std::to_string(mode));
+        return create_result;
+    }
+
     // Opens the current log and returns its configured existing size.
     std::optional<std::uint64_t> open_append(
         std::string_view path, std::size_t buffer_size) override {
@@ -71,6 +84,9 @@ public:
 
     std::optional<std::uint64_t> open_result = 0U;
     std::optional<std::size_t> next_write_size;
+    bool directory_present = true;
+    DiagnosticDirectoryCreateResult create_result =
+        DiagnosticDirectoryCreateResult::created;
     DiagnosticTime time{2026U, 7U, 20U, 1U, 2U, 3U, 4U, 100U};
     std::string opened_path;
     std::size_t requested_buffer_size = 0U;
@@ -108,7 +124,54 @@ TEST_CASE(log_007_open_session_uses_4096_buffer_and_flushes_exact_marker) {
     REQUIRE_EQ(text(port.writes[0]),
                std::string("===== log session start [2026-07-20 01:02:03.004] =====\r\n"));
     REQUIRE_EQ(port.events,
-               std::vector<std::string>({"open", "write", "flush"}));
+               std::vector<std::string>({"exists:/sd/.logs", "open", "write", "flush"}));
+}
+
+TEST_CASE(log_001_missing_directory_is_created_before_session_open) {
+    DiagnosticLogWriter writer;
+    FakeDiagnosticLogPort port;
+    port.directory_present = false;
+
+    REQUIRE(writer.open_session(100U, port));
+    REQUIRE_EQ(port.events,
+               std::vector<std::string>({
+                   "exists:/sd/.logs",
+                   "mkdir:/sd/.logs:511",
+                   "open",
+                   "write",
+                   "flush",
+               }));
+}
+
+TEST_CASE(log_001_eexist_creation_race_still_attempts_session_open) {
+    DiagnosticLogWriter writer;
+    FakeDiagnosticLogPort port;
+    port.directory_present = false;
+    port.create_result = DiagnosticDirectoryCreateResult::already_exists;
+
+    REQUIRE(writer.open_session(100U, port));
+    REQUIRE_EQ(port.events,
+               std::vector<std::string>({
+                   "exists:/sd/.logs",
+                   "mkdir:/sd/.logs:511",
+                   "open",
+                   "write",
+                   "flush",
+               }));
+}
+
+TEST_CASE(log_001_directory_creation_failure_stops_before_file_open) {
+    DiagnosticLogWriter writer;
+    FakeDiagnosticLogPort port;
+    port.directory_present = false;
+    port.create_result = DiagnosticDirectoryCreateResult::failed;
+
+    REQUIRE(!writer.open_session(100U, port));
+    REQUIRE_EQ(port.events,
+               std::vector<std::string>({
+                   "exists:/sd/.logs",
+                   "mkdir:/sd/.logs:511",
+               }));
 }
 
 TEST_CASE(log_007_time_sync_marker_is_written_and_flushed_when_active) {

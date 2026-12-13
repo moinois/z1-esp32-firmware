@@ -18,10 +18,12 @@
 #include "serial_log_mirror_adapter.hpp"
 #include "controller_uart_trace.hpp"
 
-#include <optional>
+#include <cerrno>
 #include <cstdio>
 #include <ctime>
+#include <optional>
 #include <string>
+#include <sys/stat.h>
 
 namespace firmware::target {
 namespace {
@@ -110,6 +112,23 @@ public:
             writer_.write_record(*record, *this);
             serial_log_mirror().write_record(*record);
         }
+    }
+
+    bool directory_exists(std::string_view path) override {
+        struct stat status {};
+        const std::string owned(path);
+        return stat(owned.c_str(), &status) == 0 && S_ISDIR(status.st_mode);
+    }
+
+    firmware::application::DiagnosticDirectoryCreateResult create_directory(
+        std::string_view path, std::uint32_t mode) override {
+        const std::string owned(path);
+        if (mkdir(owned.c_str(), static_cast<mode_t>(mode)) == 0) {
+            return firmware::application::DiagnosticDirectoryCreateResult::created;
+        }
+        return errno == EEXIST
+                   ? firmware::application::DiagnosticDirectoryCreateResult::already_exists
+                   : firmware::application::DiagnosticDirectoryCreateResult::failed;
     }
 
     std::optional<std::uint64_t> open_append(std::string_view path,

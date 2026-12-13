@@ -20,6 +20,7 @@ CONFIGURABLE_KEYS = frozenset(
     {
         "Z1_HIL_AP",
         "Z1_HIL_BLE",
+        "Z1_HIL_BLE_ADDRESS",
         "Z1_HIL_CAMERA",
         "Z1_HIL_CAN",
         "Z1_HIL_COMMUNITY_VERSION",

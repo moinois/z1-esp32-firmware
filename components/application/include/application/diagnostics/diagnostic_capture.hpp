@@ -3,6 +3,7 @@
 
 #include "core/protocol/bytes.hpp"
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -66,7 +67,9 @@ public:
 
 private:
     std::deque<core::ByteVector> pending_;
-    bool logging_active_ = false;
+    mutable std::atomic<std::uint32_t> queue_lock_{0U};
+    std::atomic<std::size_t> pending_count_{0U};
+    std::atomic<bool> logging_active_{false};
 };
 
 }  // namespace firmware::application

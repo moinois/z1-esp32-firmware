@@ -16,6 +16,7 @@ namespace {
 
 constexpr std::size_t maximum_parameter_size = 128U;
 constexpr std::size_t maximum_key_size = 128U;
+constexpr char tag[] = "BLUFI_SEC";
 
 int random_bytes(void*, unsigned char* output, std::size_t size) {
     esp_fill_random(output, size);
@@ -127,7 +128,6 @@ void BlufiCryptoAdapter::report_diagnostic(
     firmware::application::BlufiSecurityDiagnostic diagnostic,
     int first, int second) {
     using firmware::application::BlufiSecurityDiagnostic;
-    constexpr char tag[] = "BLUFI_SEC";
     switch (diagnostic) {
         case BlufiSecurityDiagnostic::initialized: ESP_LOGI(tag, "DH security init done"); break;
         case BlufiSecurityDiagnostic::deinitialized: ESP_LOGI(tag, "DH security deinit done"); break;

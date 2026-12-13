@@ -135,11 +135,10 @@ public `webui` directory unless this local-only option is explicitly supplied.
 
 `--release` additionally creates `firmware.bin` in the selected build
 directory. Release mode requires `--live`, enables ESP-IDF size optimization,
-and rejects mock adapter selections. It also defaults release logging to
-warnings, retaining errors while removing non-normative informational log
-strings. DIAG-025 and DIAG-034--DIAG-036 are intentional narrow exceptions:
-the BLUFI and controller-transfer INFO call sites are retained and enabled per
-tag because the specification requires those records. The shared factory remains in the source
+and rejects mock adapter selections. LOG-012 requires the application logging
+threshold to remain at INFO in release images, so informational application
+diagnostics are compiled and enabled while the bootloader retains its separate
+warning threshold. The shared factory remains in the source
 tree, but compile-time `if constexpr` selection plus linker garbage collection
 removes unreferenced mock paths from the live image. Release packaging reads
 the numeric identity from `firmware-version.conf`; the build helper has no
@@ -161,6 +160,10 @@ bootloader keeps warnings/errors but omits informational messages. The exact
 generated symbols are:
 
 ```text
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+CONFIG_LOG_DEFAULT_LEVEL=3
+CONFIG_LOG_MAXIMUM_EQUALS_DEFAULT=y
+CONFIG_LOG_MAXIMUM_LEVEL=3
 CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT=y
 CONFIG_COMPILER_OPTIMIZATION_CHECKS_SILENT=y
 CONFIG_BT_STACK_NO_LOG=y

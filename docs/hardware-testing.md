@@ -109,6 +109,12 @@ or address when automatic discovery is unavailable or when the
 transport-neutral protocol tests must use TCP. Native USB is identified by
 VID:PID `303a:4002`.
 
+When more than one Z1 advertises over BLE, set both `Z1_HIL_MACHINE_NAME` and
+`Z1_HIL_BLE_ADDRESS`. The latter is a platform-specific Bleak address (a
+CoreBluetooth UUID on macOS) and prevents BLE operations from being combined
+with TCP or SD evidence from another machine. Establish the binding with a
+controlled power correlation before recording physical evidence.
+
 An explicitly configured hostname is resolved once at session startup and the
 resulting IPv4 address is retained for that run. Later tests therefore continue
 to address the same selected device even if the host resolver is briefly
@@ -277,6 +283,7 @@ are process-only and are rejected if placed in the file.
 | `Z1_HIL_SD`, `Z1_HIL_CAMERA`, `Z1_HIL_CONTROLLER`, `Z1_HIL_CAN`, `Z1_HIL_BLE` | Declares installed physical fixtures |
 | `Z1_HIL_MOCK_SD`, `Z1_HIL_MOCK_CAMERA`, `Z1_HIL_MOCK_CONTROLLER`, `Z1_HIL_MOCK_NETWORK`, `Z1_HIL_MOCK_NVS` | Declares mock adapters in the flashed build |
 | `Z1_HIL_MACHINE_NAME` | Configured machine name; BLE identity tests expect the normative `MK_` prefix plus this value |
+| `Z1_HIL_BLE_ADDRESS` | Optional platform-specific Bleak address that binds BLE to the selected physical target when multiple Z1 units advertise |
 | `Z1_HIL_AP` | Declares that SoftAP behavior may be exercised by the selected tests |
 | `Z1_HIL_USB` | `1` declares that native USB belongs to the selected target; `0` excludes another attached Z1-class device |
 | `Z1_HIL_WIFI_SSID`, `Z1_HIL_WIFI_PASSWORD` | Recovery-safe credentials for explicitly mutating provisioning tests |

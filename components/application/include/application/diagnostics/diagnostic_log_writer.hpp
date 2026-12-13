@@ -10,11 +10,25 @@
 
 namespace firmware::application {
 
+/// Distinguishes successful directory creation from the required EEXIST race.
+enum class DiagnosticDirectoryCreateResult {
+    created,
+    already_exists,
+    failed,
+};
+
 /// Isolates log-writer policy from buffered filesystem and clock APIs.
 class DiagnosticLogPort {
 public:
     /// Enables safe destruction through a substituted port implementation.
     virtual ~DiagnosticLogPort() = default;
+
+    /// Reports whether the firmware-owned log directory already exists.
+    virtual bool directory_exists(std::string_view path) = 0;
+
+    /// Creates the log directory and preserves an EEXIST race as success.
+    virtual DiagnosticDirectoryCreateResult create_directory(
+        std::string_view path, std::uint32_t mode) = 0;
 
     /// Opens a file for append with the requested stream buffer and returns size.
     virtual std::optional<std::uint64_t> open_append(

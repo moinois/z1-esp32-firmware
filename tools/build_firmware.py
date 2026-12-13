@@ -152,10 +152,16 @@ def write_build_selection(
     if release and (mock_all or selected):
         raise ValueError("--release requires --live; mock adapters are development-only")
     lines.append("CONFIG_COMPILER_OPTIMIZATION_SIZE=y" if release else "# CONFIG_COMPILER_OPTIMIZATION_SIZE is not set")
-    # Release images keep warnings and errors, but omit informational log
-    # strings and their call sites from components that honor ESP-IDF logging.
-    lines.append("CONFIG_LOG_DEFAULT_LEVEL_WARN=y" if release else "# CONFIG_LOG_DEFAULT_LEVEL_WARN is not set")
-    lines.append("CONFIG_LOG_DEFAULT_LEVEL=2" if release else "# CONFIG_LOG_DEFAULT_LEVEL is not set")
+    # LOG-012 requires informational application diagnostics in release images.
+    # Keep INFO as both the runtime default and compiled maximum while retaining
+    # the WARN-only bootloader policy used for size control.
+    lines.append("# CONFIG_LOG_DEFAULT_LEVEL_WARN is not set")
+    if release:
+        lines.append("CONFIG_LOG_DEFAULT_LEVEL_INFO=y")
+    lines.append("CONFIG_LOG_DEFAULT_LEVEL=3" if release else "# CONFIG_LOG_DEFAULT_LEVEL is not set")
+    if release:
+        lines.append("CONFIG_LOG_MAXIMUM_EQUALS_DEFAULT=y")
+        lines.append("CONFIG_LOG_MAXIMUM_LEVEL=3")
     lines.append(f'CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="{partition_table}"')
     # Production-safe size reductions are part of every release; compact adds
     # only explicitly experimental profile extensions.

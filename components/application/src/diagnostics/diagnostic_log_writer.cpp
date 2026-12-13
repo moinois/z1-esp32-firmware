@@ -8,6 +8,7 @@ namespace firmware::application {
 namespace {
 
 const std::string log_path = core::physical_sd_path("/.logs/GeneralInfo.log");
+const std::string log_directory = core::physical_sd_path("/.logs");
 const std::string first_rotated_path =
     core::physical_sd_path("/.logs/GeneralInfo.log.1");
 const std::string second_rotated_path =
@@ -21,6 +22,12 @@ constexpr std::uint64_t shutdown_timeout_milliseconds = 5000U;
 
 bool DiagnosticLogWriter::open_session(std::uint64_t now_milliseconds,
                                        DiagnosticLogPort& port) {
+    if (!port.directory_exists(log_directory) &&
+        port.create_directory(log_directory, 0777U) ==
+            DiagnosticDirectoryCreateResult::failed) {
+        active_ = false;
+        return false;
+    }
     const auto size = port.open_append(log_path, file_buffer_size);
     if (!size.has_value()) {
         active_ = false;

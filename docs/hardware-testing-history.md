@@ -63,6 +63,7 @@ USB handle or fixture deadlock from blocking an unattended HIL run forever.
 | `Z1_HIL_CAN` | Declares an attached CAN fixture | disabled |
 | `Z1_HIL_BLE` | Declares an available BLE scanner | disabled |
 | `Z1_HIL_MACHINE_NAME` | Exact configured machine name for BLE identity verification | unset |
+| `Z1_HIL_BLE_ADDRESS` | Platform-specific Bleak address for an explicitly bound target | unset |
 | `Z1_HIL_WIFI_SSID` | Test-network SSID used by mutating BLUFI provisioning | unset |
 | `Z1_HIL_WIFI_PASSWORD` | Test-network password; an empty value is valid | unset |
 
@@ -84,7 +85,9 @@ HIL as skipped. Physical-image conformance additionally requires
 BLE HIL uses the host adapter through Bleak. With `Z1_HIL_BLE=1`, absence of
 an `MK_`-prefixed machine-name advertisement is a failure rather than a fixture
 skip. Set `Z1_HIL_MACHINE_NAME` to additionally require the exact name after
-the normative 23-byte truncation. The read-only baseline validates the
+the normative 23-byte truncation. Set `Z1_HIL_BLE_ADDRESS` as well when multiple
+Z1 units are advertising; the configured platform-specific Bleak address must
+then match in addition to the name. The read-only baseline validates the
 conditional BWF-002 service-UUID advertisement rule, service UUID `0xffff`, characteristics
 `0xff01` and `0xff02`, their write/notify properties, and the fixed outgoing
 read value. Encrypted provisioning remains gated until this baseline passes.
@@ -1571,3 +1574,61 @@ installed community Web UI. The test therefore proves the hostname on the
 intended target without treating the duplicate DHCP name as unique identity.
 After the observation, Z1 mains power was disabled and the Shelly reported the
 output off at 0 W.
+
+## BLUFI diagnostic and target-identity closure (2026-12-13)
+
+Fail-first BLUFI diagnostic runs produced acknowledgements but no matching SD
+records. The firmware was not initially at fault in those exchanges: the local
+HIL configuration selected BLE identity `MK_Makera_Z1_0274`, while TCP and SD
+operations addressed `cnc.away`. A controlled Shelly power correlation, with
+the required ten-second dwell in each state, proved that `cnc.away` is the
+CoreBluetooth target `34266968-F75B-4DF0-A994-94892D077B57` advertising
+`MK_Makera_Z1_4DF0`; the `0274` advertisement remained present while that
+machine was off. BLE HIL can now require both the machine name and the
+platform-specific address, preventing cross-device evidence when multiple Z1
+units advertise. Earlier failed reports remain under `build/hil/` as diagnostic
+history and are not counted as passing evidence.
+
+The investigation also found three independent implementation gaps. LOG-001
+requires the firmware to create `/sd/.logs` and accept an `EEXIST` creation
+race, but the writer previously opened `GeneralInfo.log` without ensuring its
+directory. LOG-012 requires informational application diagnostics in release
+images, while the release builder selected WARN. The diagnostic capture queue
+was also shared by BLE, TCP, and storage tasks without synchronization. The
+writer now creates the directory before opening the session, release builds
+compile and enable application INFO while retaining the bootloader WARN policy,
+and the capture queue uses a nonblocking atomic guard: every producer still
+prints, while a contended SD-copy attempt is skipped as LOG-003 requires.
+Deterministic host tests cover directory creation, the creation race, true
+creation failure, and concurrent producer contention. The physical mirror
+sentinel was changed from zero bytes to one newline because the production
+download protocol correctly rejects zero-block geometry; this changes only the
+fixture representation, not the logging assertion.
+
+The final release application was 1,503,232 bytes (`0x16f000`) with SHA-256
+`70b2b95113b3a55bbeaabaa5a113dd6851bf970af84ac2d7b7d7d03106d2eb9c`.
+It left `0x21000` bytes, 8 percent, free in the normative `0x190000` OTA slot.
+The aggregate update package had SHA-256
+`a109c898a6a4c8b7c9c7333480d745a789d09523fd5254e070ac06876fe1e64b`;
+the approved HTTP OTA returned its exact success response and TCP disappearance
+and recovery were observed.
+
+Fail-first review of
+`build/hil/z1-blufi-diagnostics-final-20261213.json` found zero `FAIL` entries
+and two passing cases. On the explicitly bound target, two invalid negotiation
+sessions produced the exact `BLUFI_SEC` records `DH security init done`,
+`Invalid negotiate data format`, and `DH security deinit done` in the opt-in SD
+mirror. Read-only listing confirmed `/sd/.logs/GeneralInfo.log`; the active file
+was not downloaded, so this is existence rather than content evidence. The
+temporary `/sd/serial.log` was absent again after cleanup.
+
+Requirement-driven review also closed BWF-040--BWF-042 without inventing
+physical cases for every numeric subtype. Physical HIL covers the shared
+encrypted wire and product-dispatch boundary through negotiation, provisioning
+and connect, status/list/version reports, error and custom-data input, and
+ignored unknown control. Deterministic host and target evidence exhaustively
+covers subtype routing, including disconnect and mode semantics, while source
+review confirms the specified no-op subtypes. Repeating the same physical
+envelope for every deterministic dispatch branch would not add a firmware
+boundary. No controller firmware was updated and no machine motion was
+commanded.
