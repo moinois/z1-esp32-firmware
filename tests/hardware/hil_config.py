@@ -48,6 +48,7 @@ CONFIGURABLE_KEYS = frozenset(
         "Z1_HIL_USB",
         "Z1_HIL_USB_RESET",
         "Z1_HIL_WIFI_PASSWORD",
+        "Z1_HIL_WIFI_OBSERVER_HOST",
         "Z1_HIL_WIFI_SSID",
     }
 )

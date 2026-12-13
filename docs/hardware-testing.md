@@ -285,6 +285,7 @@ are process-only and are rejected if placed in the file.
 | `Z1_HIL_MACHINE_NAME` | Configured machine name; BLE identity tests expect the normative `MK_` prefix plus this value |
 | `Z1_HIL_BLE_ADDRESS` | Optional platform-specific Bleak address that binds BLE to the selected physical target when multiple Z1 units advertise |
 | `Z1_HIL_AP` | Declares that SoftAP behavior may be exercised by the selected tests |
+| `Z1_HIL_WIFI_OBSERVER_HOST` | Separate ESP32 firmware endpoint used only to scan the selected target's SoftAP visibility and authentication; it must resolve to a different address than `Z1_HIL_HOST` |
 | `Z1_HIL_USB` | `1` declares that native USB belongs to the selected target; `0` excludes another attached Z1-class device |
 | `Z1_HIL_WIFI_SSID`, `Z1_HIL_WIFI_PASSWORD` | Recovery-safe credentials for explicitly mutating provisioning tests |
 | `Z1_HIL_OTA_IMAGE` | Valid raw application image used by destructive OTA cases |

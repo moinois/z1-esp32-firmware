@@ -32,6 +32,7 @@ class HilConfigTests(unittest.TestCase):
     def test_loads_supported_values_without_shell_expansion(self) -> None:
         path = self._write(
             "Z1_HIL_HOST=z1-test.local\n"
+            "Z1_HIL_WIFI_OBSERVER_HOST=z1-observer.local\n"
             'Z1_HIL_WIFI_SSID="test network"\n'
             'Z1_HIL_WIFI_PASSWORD="$(not-executed)"\n'
         )
@@ -41,6 +42,9 @@ class HilConfigTests(unittest.TestCase):
 
         self.assertTrue(result.found)
         self.assertEqual(environment["Z1_HIL_HOST"], "z1-test.local")
+        self.assertEqual(
+            environment["Z1_HIL_WIFI_OBSERVER_HOST"], "z1-observer.local"
+        )
         self.assertEqual(environment["Z1_HIL_WIFI_SSID"], "test network")
         self.assertEqual(environment["Z1_HIL_WIFI_PASSWORD"], "$(not-executed)")
 

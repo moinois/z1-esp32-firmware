@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import os
 import socket
+import threading
 import time
 import uuid
 
@@ -46,6 +48,43 @@ def _remove(client, path: str) -> None:
         # Preserve the original assertion or transport failure if the target
         # disconnected before cleanup could run.
         pass
+
+
+def _read_optional_file(client, path: str) -> bytes | None:
+    """Captures exact bytes while distinguishing absence from I/O failure."""
+
+    missing_error = f"Error: failed to open file [{path}]!"
+    try:
+        return download_file(client, path, verify_md5=False)
+    except FileTransferError as error:
+        if str(error) != missing_error:
+            raise
+        return None
+
+
+def _restore_optional_file(client, path: str, original: bytes | None) -> None:
+    """Restores exact bytes or the prior absence of one persistent file."""
+
+    if original is not None:
+        upload_file(client, path, original)
+        assert download_file(client, path, verify_md5=False) == original
+        return
+    if _read_optional_file(client, path) is not None:
+        _remove(client, path)
+    assert _read_optional_file(client, path) is None
+
+
+def _exact_console_response(frames, expected: bytes) -> None:
+    """Requires one exact type-0x90 reply despite unrelated broadcasts."""
+
+    matching = [
+        frame
+        for frame in frames
+        if frame.frame_type == 0x90 and frame.payload == expected
+    ]
+    assert len(matching) == 1, [
+        (hex(frame.frame_type), frame.payload) for frame in frames
+    ]
 
 
 def _directory_names(client, path: str) -> set[str]:
@@ -146,6 +185,135 @@ def test_sd_root_can_be_listed(sd_client, sd_fixture) -> None:
     assert frames, "no response; SD card may be absent or unmounted"
     combined = b"\n".join(frame.payload for frame in frames).lower()
     assert b"error" not in combined, combined.decode("utf-8", errors="replace")
+
+
+@pytest.mark.hardware
+@pytest.mark.mutating
+@pytest.mark.sd
+@pytest.mark.tcp
+@pytest.mark.requirement("CFG-030")
+@pytest.mark.requirement("CFG-031")
+@pytest.mark.requirement("CFG-032")
+@pytest.mark.requirement("CFG-033")
+@pytest.mark.requirement("CFG-034")
+def test_raw_configuration_updates_are_serialized_across_tcp_clients(
+    protocol_client, tcp_host: str, sd_fixture, hil_evidence
+) -> None:
+    """Updates two raw keys concurrently and restores both config artifacts."""
+
+    assert os.environ["Z1_ALLOW_MUTATION"] == "1"
+    active_path = "/sd/config.txt"
+    temporary_path = "/sd/config.tmp"
+    original_active = download_file(
+        protocol_client, active_path, verify_md5=False
+    )
+    original_temporary = _read_optional_file(protocol_client, temporary_path)
+    suffix = uuid.uuid4().hex[:8].upper()
+    first_key = f"HILCFGA{suffix}"
+    second_key = f"HILCFGB{suffix}"
+    first_client = TcpProtocolClient(tcp_host)
+    second_client = TcpProtocolClient(tcp_host)
+
+    def set_after_barrier(
+        barrier: threading.Barrier,
+        client: TcpProtocolClient,
+        key: str,
+        value: str,
+    ):
+        barrier.wait(timeout=5.0)
+        return client.exchange(
+            GENERAL_COMMAND,
+            f"config-set sd {key} {value}".encode("ascii"),
+            5.0,
+        )
+
+    try:
+        malformed = first_client.exchange(
+            GENERAL_COMMAND, b"config-set sd ONLYKEY", 5.0
+        )
+        _exact_console_response(
+            malformed,
+            b"Usage: config-set source setting value # where source is sd, "
+            b"setting is the key and value is the new value\r\n",
+        )
+        assert download_file(
+            protocol_client, active_path, verify_md5=False
+        ) == original_active
+
+        unknown = second_client.exchange(
+            GENERAL_COMMAND, b"config-set cloud HIL rejected", 5.0
+        )
+        _exact_console_response(
+            unknown, b"cloud source does not exist\r\n"
+        )
+        assert download_file(
+            protocol_client, active_path, verify_md5=False
+        ) == original_active
+
+        barrier = threading.Barrier(2)
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            first_result = executor.submit(
+                set_after_barrier,
+                barrier,
+                first_client,
+                first_key,
+                "value-a",
+            )
+            second_result = executor.submit(
+                set_after_barrier,
+                barrier,
+                second_client,
+                second_key,
+                "value-b",
+            )
+            _exact_console_response(
+                first_result.result(),
+                f"sd: {first_key} has been set to value-a\r\n".encode("ascii"),
+            )
+            _exact_console_response(
+                second_result.result(),
+                f"sd: {second_key} has been set to value-b\r\n".encode("ascii"),
+            )
+
+        updated = download_file(protocol_client, active_path, verify_md5=False)
+        first_line = f"{first_key} value-a\n".encode("ascii")
+        second_line = f"{second_key} value-b\n".encode("ascii")
+        assert updated.count(first_line) == 1
+        assert updated.count(second_line) == 1
+        assert _read_optional_file(protocol_client, temporary_path) is None
+
+        first_read = first_client.exchange(
+            GENERAL_COMMAND,
+            f"config-get sd {first_key}".encode("ascii"),
+            5.0,
+        )
+        _exact_console_response(
+            first_read,
+            f"sd: {first_key} is set to value-a\r\n".encode("ascii"),
+        )
+        second_read = second_client.exchange(
+            GENERAL_COMMAND,
+            f"config-get sd {second_key}".encode("ascii"),
+            5.0,
+        )
+        _exact_console_response(
+            second_read,
+            f"sd: {second_key} is set to value-b\r\n".encode("ascii"),
+        )
+        hil_evidence({
+            "operation": "raw-configuration-concurrent-tcp-update",
+            "configuration_bytes_before": len(original_active),
+            "configuration_bytes_during": len(updated),
+            "concurrent_clients": 2,
+            "temporary_file_absent_after_updates": True,
+        })
+    finally:
+        first_client.close()
+        second_client.close()
+        _restore_optional_file(protocol_client, active_path, original_active)
+        _restore_optional_file(
+            protocol_client, temporary_path, original_temporary
+        )
 
 
 @pytest.mark.hardware

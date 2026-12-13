@@ -7,10 +7,13 @@ from pathlib import Path
 import re
 import time
 from typing import Callable
+import uuid
 
 import pytest
 
-from tests.hardware.hil_protocol import ProtocolClient
+from tests.hardware.hil_config import resolve_target_ipv4
+from tests.hardware.hil_file_transfer import download_file, upload_file
+from tests.hardware.hil_protocol import ProtocolClient, TcpProtocolClient
 from tests.hardware.hil_ota import (
     multipart_upload,
     wait_for_protocol_service_restart,
@@ -104,6 +107,63 @@ def _wait_for_settings(
             last = error
         time.sleep(0.2)
     pytest.fail(f"saved SoftAP settings did not settle to {expected!r}: {last!r}")
+
+
+def _observer_scan(host: str) -> dict[bytes, bool]:
+    """Returns SSID-to-authentication observations from a separate ESP32."""
+
+    client = TcpProtocolClient(host)
+    try:
+        frames = client.exchange_until(
+            GENERAL_COMMAND,
+            b"wlan",
+            frozenset({0x84, 0x85}),
+            20.0,
+        )
+    finally:
+        client.close()
+    relevant = [
+        frame for frame in frames if frame.frame_type in {0x83, 0x84, 0x85}
+    ]
+    assert len(relevant) == 3, [
+        (hex(frame.frame_type), frame.payload) for frame in frames
+    ]
+    progress, observations, terminal = relevant
+    assert progress.frame_type == 0x83
+    assert terminal.frame_type == 0x84 and terminal.payload == b"ok\r\n"
+    found: dict[bytes, bool] = {}
+    for line in observations.payload.splitlines():
+        ssid, requires_password, _rssi, _selected = line.rsplit(b",", 3)
+        found[ssid] = requires_password == b"1"
+    return found
+
+
+def _wait_for_observer_state(
+    host: str,
+    ssid: str,
+    expected_password: bool | None,
+    timeout_seconds: float = 30.0,
+) -> dict[bytes, bool]:
+    """Polls independent scans until one SSID is visible as requested or absent."""
+
+    deadline = time.monotonic() + timeout_seconds
+    encoded_ssid = ssid.encode("utf-8")
+    last: dict[bytes, bool] = {}
+    while time.monotonic() < deadline:
+        last = _observer_scan(host)
+        if expected_password is None:
+            if encoded_ssid not in last:
+                return last
+        elif last.get(encoded_ssid) is expected_password:
+            return last
+        time.sleep(0.5)
+    expected = "absent" if expected_password is None else (
+        "WPA2" if expected_password else "open"
+    )
+    pytest.fail(
+        f"observer did not see SoftAP {ssid!r} as {expected}; "
+        f"last scan contained {len(last)} SSID(s)"
+    )
 
 
 @pytest.mark.hardware
@@ -214,6 +274,111 @@ def test_reversible_softap_mutations_update_get_and_restore(
         restore_response = "AP enabled\r\n" if enabled else "AP disabled\r\n"
         _exact_console(protocol_client, restore_toggle, restore_response)
         assert _settings(protocol_client)[:3] == (enabled, name, password)
+
+
+@pytest.mark.hardware
+@pytest.mark.mutating
+@pytest.mark.sd
+@pytest.mark.wifi
+@pytest.mark.requirement("APCFG-003")
+@pytest.mark.requirement("APCFG-004")
+@pytest.mark.requirement("APCMD-004")
+@pytest.mark.requirement("APCMD-005")
+@pytest.mark.requirement("APCMD-006")
+def test_external_observer_sees_softap_mode_and_authentication_changes(
+    protocol_client: ProtocolClient,
+    tcp_host: str,
+    sd_fixture,
+    hil_evidence,
+) -> None:
+    """Uses another ESP32 to observe AP visibility and authentication changes."""
+
+    assert os.environ["Z1_ALLOW_MUTATION"] == "1"
+    if os.getenv("Z1_HIL_AP") != "1":
+        pytest.skip("declare the selected target SoftAP with Z1_HIL_AP=1")
+    configured_observer = os.getenv("Z1_HIL_WIFI_OBSERVER_HOST")
+    if not configured_observer:
+        pytest.skip(
+            "external SoftAP evidence requires Z1_HIL_WIFI_OBSERVER_HOST"
+        )
+    observer_host = resolve_target_ipv4(configured_observer)
+    selected_target = resolve_target_ipv4(tcp_host)
+    assert observer_host != selected_target, (
+        "SoftAP observer must be a different device from the selected target"
+    )
+
+    original = _settings(protocol_client)
+    original_config = download_file(
+        protocol_client, "/sd/config.txt", verify_md5=False
+    )
+    temporary_name = f"Z1HIL{uuid.uuid4().hex[:8].upper()}"
+    temporary_password = "HilObserve88"
+    try:
+        _exact_console(
+            protocol_client,
+            b"ap ssid " + temporary_name.encode("ascii"),
+            "AP ssid saved, apply on reboot\r\n",
+        )
+        _exact_console(
+            protocol_client,
+            b"ap password " + temporary_password.encode("ascii"),
+            "AP password saved, apply on reboot\r\n",
+        )
+        _exact_console(
+            protocol_client, b"ap enable", "AP enabled\r\n"
+        )
+        _wait_for_observer_state(observer_host, temporary_name, True)
+
+        _exact_console(
+            protocol_client, b"ap disable", "AP disabled\r\n"
+        )
+        _wait_for_observer_state(observer_host, temporary_name, None)
+
+        _exact_console(
+            protocol_client,
+            b"ap password clear",
+            "AP password cleared, open network on reboot\r\n",
+        )
+        _exact_console(
+            protocol_client, b"ap enable", "AP enabled\r\n"
+        )
+        _wait_for_observer_state(observer_host, temporary_name, False)
+        hil_evidence({
+            "operation": "external-softap-mode-and-authentication",
+            "observer_host": observer_host,
+            "selected_target": selected_target,
+            "temporary_ssid": temporary_name,
+            "observed_states": ["wpa2", "absent", "open"],
+        })
+    finally:
+        enabled, name, password, _channel = original
+        _exact_console(
+            protocol_client,
+            b"ap ssid " + name.encode("utf-8"),
+            "AP ssid saved, apply on reboot\r\n",
+        )
+        if password == "null":
+            _exact_console(
+                protocol_client,
+                b"ap password clear",
+                "AP password cleared, open network on reboot\r\n",
+            )
+        else:
+            _exact_console(
+                protocol_client,
+                b"ap password " + password.encode("utf-8"),
+                "AP password saved, apply on reboot\r\n",
+            )
+        upload_file(protocol_client, "/sd/config.txt", original_config)
+        _exact_console(
+            protocol_client,
+            b"ap enable" if enabled else b"ap disable",
+            "AP enabled\r\n" if enabled else "AP disabled\r\n",
+        )
+        assert _settings(protocol_client) == original
+        assert download_file(
+            protocol_client, "/sd/config.txt", verify_md5=False
+        ) == original_config
 
 
 @pytest.mark.hardware
