@@ -19,6 +19,30 @@ from tests.hardware.hil_protocol import ProtocolClient
 @pytest.mark.hardware
 @pytest.mark.destructive
 @pytest.mark.http
+@pytest.mark.requirement("WEBUP-012")
+@pytest.mark.requirement("WEBUP-014")
+def test_application_image_can_be_installed(
+    tcp_host: str, protocol_client: ProtocolClient
+) -> None:
+    """Installs one complete application image and observes its reboot."""
+
+    image_name = os.getenv("Z1_HIL_OTA_IMAGE")
+    if not image_name:
+        pytest.skip("set Z1_HIL_OTA_IMAGE to the application image to install")
+    image_path = Path(image_name)
+    if not image_path.is_file():
+        pytest.skip(f"application image fixture does not exist: {image_path}")
+    status, body = multipart_upload(
+        tcp_host, "/update", image_path.read_bytes(), image_path.name
+    )
+    assert status == 200
+    assert body == b"Firmware upgrade finished. The system will reboot in 2 seconds..."
+    wait_for_protocol_service_restart(protocol_client, tcp_host).close()
+
+
+@pytest.mark.hardware
+@pytest.mark.destructive
+@pytest.mark.http
 @pytest.mark.requirement("WEBUP-020")
 @pytest.mark.requirement("WEBUP-022")
 def test_web_volume_image_can_be_installed(
