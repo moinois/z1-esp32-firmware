@@ -5,6 +5,7 @@
 #include "esp_heap_caps.h"
 
 #include "controller_channel_adapter.hpp"
+#include "controller_command_loop.hpp"
 #include "runtime_status_adapter.hpp"
 #include "firmware_update_adapter.hpp"
 
@@ -145,9 +146,8 @@ bool ControllerTransferAdapter::send(firmware::core::Frame frame) {
              frame.type, frame.payload)) {
         diagnose(std::move(diagnostic));
     }
-    const int written = channel_.write(encoded);
-    if (written != static_cast<int>(encoded.size())) {
-        ESP_LOGE("uart_task", "UART send failed");
+    if (!enqueue_generated_controller_frame(frame)) {
+        ESP_LOGE("uart_task", "controller transfer response could not be queued");
         return false;
     }
     return true;

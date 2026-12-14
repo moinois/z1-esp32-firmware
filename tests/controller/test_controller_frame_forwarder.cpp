@@ -9,7 +9,17 @@ TEST_CASE(controller_forwarder_encodes_and_queues_frames) {
     REQUIRE_EQ(forwarder.pending(), 1U);
     const auto item = forwarder.take_ready(0U);
     REQUIRE(item.has_value());
-    REQUIRE_EQ(*item, firmware::core::encode_frame(frame));
+    REQUIRE_EQ(*item, firmware::core::encode_controller_frame(frame));
+}
+
+TEST_CASE(controller_forwarder_uses_update_crc_for_firmware_family) {
+    firmware::application::ControllerFrameForwarder forwarder;
+    const firmware::core::Frame frame{0xC3U, {0xC2U}};
+    REQUIRE(forwarder.forward(frame));
+    const auto item = forwarder.take_ready(0U);
+    REQUIRE(item.has_value());
+    REQUIRE_EQ(*item, firmware::core::encode_controller_frame(frame));
+    REQUIRE(*item != firmware::core::encode_frame(frame));
 }
 
 TEST_CASE(controller_forwarder_enforces_spacing_between_writes) {

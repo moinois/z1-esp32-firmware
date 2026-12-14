@@ -183,10 +183,21 @@ void start_controller_consumer(TaskFunction_t entry, const char* name,
     // The four independent BOOT-012 consumers must not consume the internal
     // DMA-capable heap needed by native USB workers. Failure to obtain a PSRAM
     // stack leaves only that consumer unavailable as required by BOOT-013.
-    static_cast<void>(xTaskCreateWithCaps(
+    BaseType_t result = xTaskCreateWithCaps(
         entry, name, controller_consumer_stack_size, nullptr,
         controller_task_priority, nullptr,
-        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (result != pdPASS) {
+        // A board without usable external RAM must still retain the consumer
+        // independently; its failure is nonfatal under BOOT-013.
+        result = xTaskCreate(entry, name, controller_consumer_stack_size,
+                             nullptr, controller_task_priority, nullptr);
+        if (result != pdPASS) {
+            ESP_LOGE(controller_uart_tag,
+                     "controller consumer task allocation failed name=%s",
+                     name);
+        }
+    }
 }
 
 bool enqueue_controller_frame_impl(const firmware::core::Frame& frame,
@@ -221,6 +232,25 @@ void drain_forwarded_frames(ControllerChannelAdapter& channel) {
         }
         write_controller_frame(channel, *item);
     }
+}
+
+// A received transfer frame is already a transaction boundary even before its
+// family consumer has marked the transfer active. Keep periodic LPC queries
+// out of that short admission window so startup C/D/E exchanges cannot be
+// interleaved, while still skipping (rather than deferring) query deadlines.
+bool controller_transfer_frame_pending() {
+    const auto pending = [](const auto& inbox, SemaphoreHandle_t mutex) {
+        if (mutex == nullptr ||
+            xSemaphoreTake(mutex, portMAX_DELAY) != pdTRUE) {
+            return false;
+        }
+        const bool has_pending = inbox.pending() != 0U;
+        xSemaphoreGive(mutex);
+        return has_pending;
+    };
+    return pending(firmware_inbox, firmware_inbox_mutex) ||
+           pending(configuration_inbox, configuration_inbox_mutex) ||
+           pending(factory_inbox, factory_inbox_mutex);
 }
 
 void controller_command_task(void*) {
@@ -323,6 +353,7 @@ void controller_command_task(void*) {
                 static_cast<void>(local_commands.enqueue(frame));
             }
             }
+        }
         if (const auto local_frame = local_commands.dequeue();
             local_frame.has_value()) {
             const std::string_view command(
@@ -351,14 +382,13 @@ void controller_command_task(void*) {
             }
             vTaskDelay(pdMS_TO_TICKS(10U));
         }
-        }
         const bool controller_transfer_active =
             controller_firmware_transfer_active() ||
             controller_configuration_transfer_active() ||
             controller_factory_transfer_active();
         const auto due_queries = query_scheduler.poll(
             static_cast<std::uint64_t>(esp_timer_get_time() / 1000LL),
-            !controller_transfer_active);
+            !controller_transfer_active && !controller_transfer_frame_pending());
         for (const auto& query : due_queries) {
             const auto encoded = firmware::core::encode_controller_frame(query);
             if (!encoded.empty()) {

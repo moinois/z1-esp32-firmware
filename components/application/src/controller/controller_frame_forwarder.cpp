@@ -4,7 +4,9 @@
 namespace firmware::application {
 
 bool ControllerFrameForwarder::forward(const core::Frame& frame) {
-    return queue_.enqueue(core::encode_frame(frame));
+    // Controller-bound frames use the alternate CRC for the firmware-update
+    // family while retaining the common CRC for every other family.
+    return queue_.enqueue(core::encode_controller_frame(frame));
 }
 
 std::optional<core::ByteVector> ControllerFrameForwarder::take_ready(

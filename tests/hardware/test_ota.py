@@ -31,7 +31,10 @@ def _require_absent_update_package(client: ProtocolClient) -> None:
     try:
         download_file(client, "/sd/firmware.bin", verify_md5=False)
     except FileTransferError as error:
-        assert str(error) == "Error: failed to open file [/sd/firmware.bin]!"
+        # Controller command errors are line responses and may include CRLF.
+        assert str(error).rstrip("\r\n") == (
+            "Error: failed to open file [/sd/firmware.bin]!"
+        )
         return
     pytest.fail("refusing to overwrite existing /sd/firmware.bin")
 

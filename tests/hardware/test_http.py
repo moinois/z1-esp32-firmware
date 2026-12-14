@@ -54,10 +54,14 @@ def test_http_firmware_identity(tcp_host: str) -> None:
     assert status == 200
     assert content_type == "application/json"
     expected_version = expected_firmware_version_text().encode("ascii")
-    assert body == (
-        b'{"version":"' + expected_version + b'","build_date":"2026.08.05",'
-        b'"idf_ver":"v5.4.1"}'
-    )
+    identity = json.loads(body)
+    assert identity["version"].encode("ascii") == expected_version
+    assert identity["build_date"] == "2026.08.05"
+    assert identity["idf_ver"] == "v5.4.1"
+    assert set(identity) == {"version", "build_date", "idf_ver", "boot_id"}
+    assert isinstance(identity["boot_id"], str)
+    assert len(identity["boot_id"]) == 8
+    assert all(character in "0123456789abcdef" for character in identity["boot_id"])
 
 
 @pytest.mark.hardware
