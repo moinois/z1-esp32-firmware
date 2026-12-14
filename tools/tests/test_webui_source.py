@@ -46,6 +46,7 @@ class WebUiSourceTests(unittest.TestCase):
         video_tab = self.document.with_attribute("id", "video-tab")[0]
         settings_tab = self.document.with_attribute("id", "settings-tab")[0]
         updates_tab = self.document.with_attribute("id", "updates-tab")[0]
+        diagnostics_tab = self.document.with_attribute("id", "diagnostics-tab")[0]
         self.assertEqual(control_tab["aria-controls"], "control-panel")
         self.assertEqual(control_tab["aria-selected"], "true")
         self.assertEqual(video_tab["aria-controls"], "video-panel")
@@ -54,14 +55,35 @@ class WebUiSourceTests(unittest.TestCase):
         self.assertEqual(settings_tab["aria-selected"], "false")
         self.assertEqual(updates_tab["aria-controls"], "updates-panel")
         self.assertEqual(updates_tab["aria-selected"], "false")
+        self.assertEqual(diagnostics_tab["aria-controls"], "diagnostics-panel")
+        self.assertEqual(diagnostics_tab["aria-selected"], "false")
         self.assertTrue(self.document.with_attribute("id", "control-panel"))
         self.assertTrue(self.document.with_attribute("id", "video-panel"))
         self.assertTrue(self.document.with_attribute("id", "settings-panel"))
         self.assertTrue(self.document.with_attribute("id", "updates-panel"))
+        self.assertTrue(self.document.with_attribute("id", "diagnostics-panel"))
         self.assertRegex(
             self.html, r'id="updates-tab"[^>]*>Maintenance</button>'
         )
         self.assertIn("selectTab", self.javascript)
+
+    def test_diagnostics_tab_uses_two_mcu_tables_and_low_cost_api_polling(self) -> None:
+        self.assertRegex(
+            self.html, r'id="diagnostics-tab"[^>]*>Diagnostics</button>'
+        )
+        self.assertIn("Communication CORE 0", self.html)
+        self.assertIn("Communication CORE 1", self.html)
+        self.assertIn("Motion CORE", self.html)
+        self.assertIn("Motion Queue", self.html)
+        self.assertIn("diagnostics-grid", self.html)
+        self.assertIn("diagnostics: '/api/diagnostics'", self.javascript)
+        self.assertIn("async function loadDiagnostics()", self.javascript)
+        self.assertIn("diagnosticsTab.getAttribute('aria-selected') !== 'true'", self.javascript)
+        self.assertIn("window.setInterval(loadDiagnostics, 1000)", self.javascript)
+        self.assertIn("communication_core_0_busy_percent", self.javascript)
+        self.assertIn("motion_unavailable_reason", self.javascript)
+        self.assertIn(".diagnostics-grid", self.css)
+        self.assertIn(".diagnostics-table", self.css)
 
     def test_video_tab_attaches_on_selection_and_supports_fullscreen(self) -> None:
         self.assertFalse(self.document.with_attribute("id", "video-attach"))

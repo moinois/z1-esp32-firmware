@@ -7,6 +7,7 @@
 #include "tcp_control_adapter.hpp"
 #include "controller_command_loop.hpp"
 #include "runtime_status_adapter.hpp"
+#include "runtime_diagnostics.hpp"
 #include "machine_console_adapter.hpp"
 
 #include "esp_err.h"
@@ -795,6 +796,68 @@ esp_err_t wifi_diagnostics_handler(httpd_req_t* request) {
         firmware::core::format_wifi_statistics_json(statistics);
     httpd_resp_set_type(request, "application/json");
     return httpd_resp_send(request, payload.data(), payload.size());
+}
+
+// Returns low-cost local runtime counters plus bounded controller-link health.
+// Motion-core load and UART overflow counters remain null until the motion
+// protocol exposes a dedicated diagnostic extension; they are not inferred
+// from ordinary status frames.
+esp_err_t diagnostics_handler(httpd_req_t* request) {
+    const auto runtime = runtime_diagnostics().sample();
+    const std::uint64_t now_milliseconds =
+        static_cast<std::uint64_t>(esp_timer_get_time() / 1000LL);
+    const std::uint64_t last_status = controller_last_status_milliseconds();
+    cJSON* root = cJSON_CreateObject();
+    if (root == nullptr ||
+        cJSON_AddBoolToObject(root, "communication_core_0_available",
+                              runtime.communication_core_0_available) == nullptr ||
+        cJSON_AddBoolToObject(root, "communication_core_1_available",
+                              runtime.communication_core_1_available) == nullptr ||
+        cJSON_AddNumberToObject(root, "communication_core_0_busy_percent",
+                                runtime.communication_core_0_busy_percent) == nullptr ||
+        cJSON_AddNumberToObject(root, "communication_core_1_busy_percent",
+                                runtime.communication_core_1_busy_percent) == nullptr ||
+        cJSON_AddNumberToObject(root, "communication_free_heap_bytes",
+                                runtime.free_heap_bytes) == nullptr ||
+        cJSON_AddNumberToObject(root, "communication_minimum_free_heap_bytes",
+                                runtime.minimum_free_heap_bytes) == nullptr ||
+        cJSON_AddNumberToObject(root, "communication_task_count",
+                                runtime.task_count) == nullptr ||
+        cJSON_AddNumberToObject(root, "communication_sample_window_ms",
+                                runtime.sample_window_milliseconds) == nullptr ||
+        cJSON_AddBoolToObject(root, "motion_core_available", false) == nullptr ||
+        cJSON_AddNullToObject(root, "motion_core_busy_percent") == nullptr ||
+        cJSON_AddNumberToObject(root, "motion_queue_pending",
+                                controller_output_queue_pending()) == nullptr ||
+        cJSON_AddNumberToObject(root, "motion_queue_capacity",
+                                controller_output_queue_capacity()) == nullptr ||
+        cJSON_AddNullToObject(root, "motion_uart_overflows") == nullptr ||
+        cJSON_AddNullToObject(root, "motion_slowticker_last_us") == nullptr ||
+        cJSON_AddNullToObject(root, "motion_slowticker_max_us") == nullptr ||
+        cJSON_AddStringToObject(
+            root, "motion_unavailable_reason",
+            "Motion load telemetry is not part of the normative status protocol") == nullptr ||
+        (last_status == 0U
+             ? cJSON_AddNullToObject(root, "motion_status_age_ms") == nullptr
+             : cJSON_AddNumberToObject(
+                   root, "motion_status_age_ms",
+                   now_milliseconds >= last_status
+                       ? now_milliseconds - last_status
+                       : 0U) == nullptr)) {
+        cJSON_Delete(root);
+        httpd_resp_set_status(request, "500 Internal Server Error");
+        return httpd_resp_sendstr(request, "Diagnostics allocation failed");
+    }
+    char* rendered = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    if (rendered == nullptr) {
+        httpd_resp_set_status(request, "500 Internal Server Error");
+        return httpd_resp_sendstr(request, "Diagnostics allocation failed");
+    }
+    httpd_resp_set_type(request, "application/json");
+    const esp_err_t result = httpd_resp_sendstr(request, rendered);
+    cJSON_free(rendered);
+    return result;
 }
 
 struct ObservedMachineStatus {
@@ -1865,6 +1928,12 @@ void register_main_handlers(httpd_handle_t handle) {
         .handler = wifi_diagnostics_handler,
         .user_ctx = nullptr,
     };
+    static const httpd_uri_t diagnostics_uri{
+        .uri = "/api/diagnostics",
+        .method = HTTP_GET,
+        .handler = diagnostics_handler,
+        .user_ctx = nullptr,
+    };
     static const httpd_uri_t machine_get_uri{
         .uri = "/api/machine",
         .method = HTTP_GET,
@@ -1933,6 +2002,7 @@ void register_main_handlers(httpd_handle_t handle) {
     };
     httpd_register_uri_handler(handle, &firmware_info_uri);
     httpd_register_uri_handler(handle, &wifi_diagnostics_uri);
+    httpd_register_uri_handler(handle, &diagnostics_uri);
     httpd_register_uri_handler(handle, &machine_get_uri);
     httpd_register_uri_handler(handle, &machine_post_uri);
     httpd_register_uri_handler(handle, &machine_console_get_uri);

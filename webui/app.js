@@ -14,6 +14,7 @@ const advancedMode = document.querySelector('#advanced-mode');
 const webUiVersionElement = document.querySelector('#webui-version');
 const machineModelElement = document.querySelector('#machine-model');
 const videoTab = document.querySelector('#video-tab');
+const diagnosticsTab = document.querySelector('#diagnostics-tab');
 const videoFullscreenButton = document.querySelector('#video-fullscreen');
 const videoStage = document.querySelector('#video-stage');
 const videoPlaceholder = document.querySelector('#video-placeholder');
@@ -65,6 +66,7 @@ const api = Object.freeze({
   settingsSchema: '/settings-schema.json',
   webUiVersion: '/version.json',
   wifiDiagnostics: '/api/wifi/diagnostics',
+  diagnostics: '/api/diagnostics',
 });
 const tabs = [...document.querySelectorAll('.tabs [role="tab"]')];
 let settingsSchema = {groups: {}, sections: [], settings: {}};
@@ -83,6 +85,7 @@ let currentMachineState = 'Unavailable';
 let currentMachineConnected = false;
 let machineStatusRequestActive = false;
 let machineConsoleRequestActive = false;
+let diagnosticsRequestActive = false;
 let machineConsoleSequence = 0;
 let machineConsolePaused = false;
 let unlockSequenceActive = false;
@@ -242,6 +245,7 @@ function selectTab(selected) {
     document.querySelector(`#${tab.getAttribute('aria-controls')}`).hidden = !active;
   }
   if (selected === videoTab) attachVideoStream();
+  if (selected === diagnosticsTab) loadDiagnostics();
 }
 
 tabs.forEach((tab, index) => {
@@ -862,6 +866,70 @@ async function loadMachineStatus() {
     applyMachineStatus({connected: false, state: 'Unavailable', jog_available: false, unlock_available: false});
   } finally {
     machineStatusRequestActive = false;
+  }
+}
+
+/** Formats one optional diagnostic value without implying a measurement. */
+function diagnosticValue(value, suffix = '') {
+  return value === null || value === undefined ? 'Not available' : `${value}${suffix}`;
+}
+
+/** Formats a bounded byte count for the human-facing diagnostics table. */
+function formatDiagnosticBytes(value) {
+  if (value === null || value === undefined) return 'Not available';
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return 'Not available';
+  if (numeric >= 1024 * 1024) return `${(numeric / (1024 * 1024)).toFixed(1)} MiB`;
+  return `${Math.round(numeric / 1024)} KiB`;
+}
+
+/** Renders the low-cost communication and motion-board diagnostics snapshot. */
+function renderDiagnostics(payload) {
+  const setText = (id, value) => { document.querySelector(`#${id}`).textContent = value; };
+  const core0 = payload?.communication_core_0_available
+    ? diagnosticValue(payload.communication_core_0_busy_percent, '%')
+    : 'Not available';
+  const core1 = payload?.communication_core_1_available
+    ? diagnosticValue(payload.communication_core_1_busy_percent, '%')
+    : 'Not available';
+  setText('diagnostic-communication-core-0', core0);
+  setText('diagnostic-communication-core-1', core1);
+  setText('diagnostic-communication-free-heap', formatDiagnosticBytes(payload?.communication_free_heap_bytes));
+  setText('diagnostic-communication-minimum-heap', formatDiagnosticBytes(payload?.communication_minimum_free_heap_bytes));
+  setText('diagnostic-communication-tasks', diagnosticValue(payload?.communication_task_count));
+  setText('diagnostic-communication-window', diagnosticValue(payload?.communication_sample_window_ms, ' ms'));
+  setText('diagnostic-motion-core', payload?.motion_core_available
+    ? diagnosticValue(payload.motion_core_busy_percent, '%')
+    : 'Not available');
+  const pending = payload?.motion_queue_pending;
+  const capacity = payload?.motion_queue_capacity;
+  setText('diagnostic-motion-queue', pending === null || pending === undefined || capacity === null || capacity === undefined
+    ? 'Not available'
+    : `${pending} / ${capacity}`);
+  const statusAge = payload?.motion_status_age_ms;
+  setText('diagnostic-motion-status-age', statusAge === null || statusAge === undefined
+    ? 'Not available'
+    : `${(Number(statusAge) / 1000).toFixed(1)} s`);
+  setText('diagnostic-motion-uart-overflows', diagnosticValue(payload?.motion_uart_overflows));
+  setText('diagnostic-motion-slowticker-last', diagnosticValue(payload?.motion_slowticker_last_us, ' µs'));
+  setText('diagnostic-motion-slowticker-max', diagnosticValue(payload?.motion_slowticker_max_us, ' µs'));
+  document.querySelector('#diagnostic-motion-note').textContent = payload?.motion_unavailable_reason
+    || 'Motion-core load is not inferred from ordinary status frames.';
+  document.querySelector('#diagnostics-status').textContent = payload
+    ? 'Updated just now'
+    : 'Diagnostics unavailable';
+}
+
+/** Polls diagnostics only while the Diagnostics tab is visible. */
+async function loadDiagnostics() {
+  if (diagnosticsTab.getAttribute('aria-selected') !== 'true' || diagnosticsRequestActive) return;
+  diagnosticsRequestActive = true;
+  try {
+    renderDiagnostics(await json(api.diagnostics));
+  } catch {
+    renderDiagnostics(null);
+  } finally {
+    diagnosticsRequestActive = false;
   }
 }
 
@@ -1559,3 +1627,4 @@ loadWebUiVersion();
 load();
 window.setInterval(loadMachineStatus, 1000);
 window.setInterval(loadMachineConsole, 750);
+window.setInterval(loadDiagnostics, 1000);

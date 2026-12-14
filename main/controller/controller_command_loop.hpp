@@ -3,6 +3,9 @@
 
 #include "core/protocol/frame.hpp"
 
+#include <cstddef>
+#include <cstdint>
+
 namespace firmware::target {
 
 /** Polls the selected controller channel and dispatches decoded controller frames. */
@@ -36,5 +39,14 @@ PlayControllerEnqueueResult enqueue_play_controller_frame(
 bool controller_firmware_transfer_active();
 bool controller_configuration_transfer_active();
 bool controller_factory_transfer_active();
+
+/// Returns the bounded number of frames waiting for controller UART output.
+std::size_t controller_output_queue_pending();
+
+/// Returns the normative controller UART output capacity.
+constexpr std::size_t controller_output_queue_capacity() { return 32U; }
+
+/// Returns the monotonic time of the latest valid controller status frame.
+std::uint64_t controller_last_status_milliseconds();
 
 }  // namespace firmware::target

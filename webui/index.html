@@ -18,6 +18,7 @@
       <button id="video-tab" type="button" role="tab" aria-selected="false" aria-controls="video-panel" tabindex="-1">Video</button>
       <button id="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="settings-panel" tabindex="-1">Settings</button>
       <button id="updates-tab" type="button" role="tab" aria-selected="false" aria-controls="updates-panel" tabindex="-1">Maintenance</button>
+      <button id="diagnostics-tab" type="button" role="tab" aria-selected="false" aria-controls="diagnostics-panel" tabindex="-1">Diagnostics</button>
     </nav>
     <div id="control-panel" role="tabpanel" aria-labelledby="control-tab">
       <section aria-labelledby="control-title">
@@ -237,6 +238,49 @@
         </form>
       </div>
     </section>
+    <div id="diagnostics-panel" role="tabpanel" aria-labelledby="diagnostics-tab" hidden>
+      <section aria-labelledby="diagnostics-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">RUNTIME HEALTH</p>
+            <h2 id="diagnostics-title">Diagnostics</h2>
+            <p class="section-description">Low-cost runtime samples are collected only while this tab is selected. Communication-core load is derived from the FreeRTOS idle counters; motion-board values require a dedicated diagnostic extension.</p>
+          </div>
+          <span id="diagnostics-status" class="diagnostics-status" role="status">Waiting for a sample…</span>
+        </div>
+        <div class="diagnostics-grid">
+          <div class="diagnostics-card">
+            <p class="eyebrow">COMMUNICATION MCU</p>
+            <h3>ESP32-S3</h3>
+            <table class="diagnostics-table">
+              <tbody>
+                <tr><th scope="row">Communication CORE 0</th><td id="diagnostic-communication-core-0">—</td></tr>
+                <tr><th scope="row">Communication CORE 1</th><td id="diagnostic-communication-core-1">—</td></tr>
+                <tr><th scope="row">Free heap</th><td id="diagnostic-communication-free-heap">—</td></tr>
+                <tr><th scope="row">Minimum free heap</th><td id="diagnostic-communication-minimum-heap">—</td></tr>
+                <tr><th scope="row">Tasks</th><td id="diagnostic-communication-tasks">—</td></tr>
+                <tr><th scope="row">Sample window</th><td id="diagnostic-communication-window">—</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="diagnostics-card">
+            <p class="eyebrow">MOTION MCU</p>
+            <h3>Motion controller</h3>
+            <table class="diagnostics-table">
+              <tbody>
+                <tr><th scope="row">Motion CORE</th><td id="diagnostic-motion-core">Not available</td></tr>
+                <tr><th scope="row">Motion Queue</th><td id="diagnostic-motion-queue">—</td></tr>
+                <tr><th scope="row">Status age</th><td id="diagnostic-motion-status-age">—</td></tr>
+                <tr><th scope="row">UART overflows</th><td id="diagnostic-motion-uart-overflows">Not available</td></tr>
+                <tr><th scope="row">SlowTicker last</th><td id="diagnostic-motion-slowticker-last">Not available</td></tr>
+                <tr><th scope="row">SlowTicker maximum</th><td id="diagnostic-motion-slowticker-max">Not available</td></tr>
+              </tbody>
+            </table>
+            <p id="diagnostic-motion-note" class="diagnostics-note">Motion-core load is not inferred from ordinary status frames.</p>
+          </div>
+        </div>
+      </section>
+    </div>
     <footer class="webui-footer" aria-label="Web UI version">
       <span>Web UI</span>
       <strong id="webui-version" aria-live="polite">version unavailable</strong>

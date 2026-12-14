@@ -110,6 +110,16 @@ section { padding:24px; border:1px solid #26343a; border-radius:18px; background
 .video-stage.is-fullscreen .video-frame { width:100%; height:100%; max-height:none; }
 .video-placeholder { margin:24px; color:#829399; text-align:center; }
 .video-status { min-height:1.3em; margin:10px 0 0; color:#b8eee5; font-size:.8rem; }
+.diagnostics-status { color:#9eb0b5; font-size:.78rem; }
+.diagnostics-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; margin-top:22px; }
+.diagnostics-card { min-width:0; padding:18px; border:1px solid #2a3940; border-radius:12px; background:#0b1114; }
+.diagnostics-card h3 { margin:2px 0 14px; color:#edf3f5; }
+.diagnostics-table { width:100%; border-collapse:collapse; }
+.diagnostics-table th,.diagnostics-table td { padding:9px 0; border-top:1px solid #243138; text-align:left; }
+.diagnostics-table tr:first-child th,.diagnostics-table tr:first-child td { border-top:0; }
+.diagnostics-table th { color:#9eb0b5; font-size:.74rem; font-weight:700; }
+.diagnostics-table td { color:#b8eee5; font:700 .82rem/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; text-align:right; }
+.diagnostics-note { margin:14px 0 0; color:#829399; font-size:.72rem; line-height:1.4; }
 .advanced-toggle { display:flex; align-items:center; gap:9px; min-height:40px; padding:0 12px; color:#b8c5c8; background:#111a1e; border:1px solid #33454c; border-radius:8px; cursor:pointer; font-size:.72rem; }
 .advanced-toggle[hidden] { display:none; }
 .advanced-toggle input { width:auto; margin:0; accent-color:#65d6c4; }
@@ -189,4 +199,4 @@ dd { margin:5px 0 0; font-weight:700; overflow-wrap:anywhere; }
 .webui-footer { display:flex; justify-content:flex-end; gap:5px; padding:2px 4px 0; color:#65757a; font-size:.68rem; letter-spacing:.04em; }
 .webui-footer strong { color:#829399; font-weight:700; }
 @media (max-width:760px) { .control-layout{grid-template-columns:1fr 1fr}.xy-pad{grid-column:1/-1}.emergency-stop{grid-column:1/-1;min-height:110px}.control-heading{flex-direction:column}.machine-state-card{width:100%} }
-@media (max-width:650px) { main{padding:32px 0}.section-heading{align-items:flex-start;gap:18px;flex-direction:column}.heading-actions,.video-actions{width:100%;flex-wrap:wrap}.heading-actions button,.heading-actions .advanced-toggle,.video-actions button{flex:1}.setting-row td{padding:7px 6px}.settings-table thead th,.setting-group th,.setting-subgroup th{padding-left:9px;padding-right:9px}.setting-row .remove{padding:10px 8px}.xy-pad{grid-template-columns:68px minmax(100px,1fr) 68px}.position-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.machine-actions{grid-template-columns:1fr}.console-heading{align-items:flex-start;flex-direction:column}.console-tools{width:100%;flex-wrap:wrap}.console-filter{flex:1}.console-filter select{flex:1}.console-entry{grid-template-columns:22px 40px 14px minmax(0,1fr);gap:5px;padding-left:7px;padding-right:7px}.mdi-input-row{grid-template-columns:1fr}.mdi-input-row button{width:100%}.video-stage{min-height:260px} }
+@media (max-width:650px) { main{padding:32px 0}.section-heading{align-items:flex-start;gap:18px;flex-direction:column}.heading-actions,.video-actions{width:100%;flex-wrap:wrap}.heading-actions button,.heading-actions .advanced-toggle,.video-actions button{flex:1}.setting-row td{padding:7px 6px}.settings-table thead th,.setting-group th,.setting-subgroup th{padding-left:9px;padding-right:9px}.setting-row .remove{padding:10px 8px}.xy-pad{grid-template-columns:68px minmax(100px,1fr) 68px}.position-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.machine-actions{grid-template-columns:1fr}.console-heading{align-items:flex-start;flex-direction:column}.console-tools{width:100%;flex-wrap:wrap}.console-filter{flex:1}.console-filter select{flex:1}.console-entry{grid-template-columns:22px 40px 14px minmax(0,1fr);gap:5px;padding-left:7px;padding-right:7px}.mdi-input-row{grid-template-columns:1fr}.mdi-input-row button{width:100%}.video-stage{min-height:260px}.diagnostics-grid{grid-template-columns:1fr}.diagnostics-status{align-self:flex-start} }

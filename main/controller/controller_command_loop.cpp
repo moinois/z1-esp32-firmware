@@ -46,6 +46,7 @@
 #include "host_output_adapter.hpp"
 
 #include <cstdint>
+#include <atomic>
 #include <optional>
 
 namespace firmware::target {
@@ -76,6 +77,7 @@ SemaphoreHandle_t controller_forwarder_mutex = nullptr;
 firmware::application::ControllerFirmwareTransfer* active_firmware = nullptr;
 firmware::application::ControllerConfigTransfer* active_configuration = nullptr;
 firmware::application::ControllerFactoryTransfer* active_factory = nullptr;
+std::atomic_uint64_t last_status_milliseconds{0U};
 firmware::application::ControllerTransferInbox firmware_inbox(
     firmware::core::protocol::firmware_family);
 firmware::application::ControllerTransferInbox configuration_inbox(
@@ -309,6 +311,9 @@ void controller_command_task(void*) {
             }
             if (frame.type == firmware::core::protocol::machine_status) {
                 shared_controller_snapshots().update_status(frame.payload);
+                last_status_milliseconds.store(
+                    static_cast<std::uint64_t>(esp_timer_get_time() / 1000LL),
+                    std::memory_order_release);
                 set_controller_running(firmware::core::status_reports_running(
                     std::string_view(reinterpret_cast<const char*>(
                                          frame.payload.data()),
@@ -468,6 +473,20 @@ bool controller_configuration_transfer_active() {
 
 bool controller_factory_transfer_active() {
     return active_factory != nullptr && active_factory->active();
+}
+
+std::size_t controller_output_queue_pending() {
+    if (controller_forwarder_mutex == nullptr ||
+        xSemaphoreTake(controller_forwarder_mutex, portMAX_DELAY) != pdTRUE) {
+        return 0U;
+    }
+    const std::size_t pending = controller_forwarder.pending();
+    xSemaphoreGive(controller_forwarder_mutex);
+    return pending;
+}
+
+std::uint64_t controller_last_status_milliseconds() {
+    return last_status_milliseconds.load(std::memory_order_acquire);
 }
 
 }  // namespace firmware::target
