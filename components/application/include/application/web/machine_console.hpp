@@ -15,6 +15,11 @@ namespace firmware::application {
 
 inline constexpr std::size_t machine_console_capacity = 96U;
 inline constexpr std::size_t machine_console_payload_limit = 160U;
+// Status payloads use the complete controller frame budget rather than the
+// shorter limit applied to arbitrary console text.
+inline constexpr std::size_t machine_console_status_payload_limit =
+    core::protocol::controller_maximum_frame_size -
+    core::protocol::common_frame_overhead;
 inline constexpr std::size_t machine_mdi_command_limit = 128U;
 
 enum class MachineConsoleSource {

@@ -73,6 +73,22 @@ TEST_CASE(machine_console_truncates_retained_text_without_unbounded_growth) {
                firmware::application::machine_console_payload_limit);
 }
 
+TEST_CASE(machine_console_retains_complete_machine_status_payloads) {
+    firmware::application::MachineConsoleHistory history;
+    const std::string status(
+        firmware::application::machine_console_payload_limit + 5U, 'S');
+    history.observe(
+        firmware::application::MachineConsoleSource::controller,
+        firmware::application::MachineConsoleDirection::response, 0U, 0U, {},
+        {}, {firmware::core::protocol::machine_status,
+             {status.begin(), status.end()}},
+        1U);
+
+    const auto event = history.events_after(0U).front();
+    REQUIRE(!event.truncated);
+    REQUIRE_EQ(event.text.size(), status.size());
+}
+
 TEST_CASE(machine_console_commands_preserve_controller_and_status_protocols) {
     const auto gcode =
         firmware::application::make_machine_console_command("G0 X10");

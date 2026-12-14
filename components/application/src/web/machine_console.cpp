@@ -12,9 +12,10 @@
 namespace firmware::application {
 namespace {
 
-std::string display_text(core::BytesView payload, bool& truncated) {
+std::string display_text(core::BytesView payload, bool& truncated,
+                         std::size_t payload_limit) {
     const std::size_t retained =
-        std::min(payload.size(), machine_console_payload_limit);
+        std::min(payload.size(), payload_limit);
     truncated = retained < payload.size();
     std::string output;
     output.reserve(retained);
@@ -46,7 +47,11 @@ void MachineConsoleHistory::observe(
     std::string_view session_id, const core::Frame& frame,
     std::uint64_t milliseconds) {
     bool truncated = false;
-    std::string text = display_text(frame.payload, truncated);
+    const std::size_t payload_limit =
+        frame.type == core::protocol::machine_status
+            ? machine_console_status_payload_limit
+            : machine_console_payload_limit;
+    std::string text = display_text(frame.payload, truncated, payload_limit);
     events_.push_back({next_sequence_++, milliseconds, source, direction, slot,
                        generation, std::string(peer_address),
                        std::string(session_id), frame.type, std::move(text),

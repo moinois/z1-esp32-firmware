@@ -102,6 +102,10 @@
                   <option value="current">This Web session</option>
                 </select>
               </label>
+              <label class="console-filter console-filter-checkbox" for="console-filter-questions">
+                <input id="console-filter-questions" type="checkbox">
+                <span>Filter out '?' </span>
+              </label>
               <button id="clear-console" type="button" class="secondary">Clear</button>
               <button id="console-follow" type="button" class="secondary console-icon-button" aria-label="Pause console scrolling" title="Pause console scrolling">
                 <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
@@ -115,7 +119,7 @@
               </button>
             </div>
           </div>
-          <p class="console-description">Shows commands received through TCP, USB, and this Web UI together with controller responses. Pause freezes this view, not machine traffic. A command shown as sent is not proof that it was executed.</p>
+          <p class="console-description">Shows commands received through TCP, USB, and this Web UI together with controller responses. Pause stops new entries from being added and discards traffic received while paused. A command shown as sent is not proof that it was executed.</p>
           <div id="machine-console" class="machine-console" role="log" aria-live="polite" aria-relevant="additions">
             <p class="console-empty">Waiting for machine activity…</p>
           </div>

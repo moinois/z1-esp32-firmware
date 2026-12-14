@@ -112,6 +112,10 @@ class WebUiSourceTests(unittest.TestCase):
         self.assertEqual(mdi["maxlength"], "128")
         self.assertTrue(self.document.with_attribute("id", "send-mdi"))
         self.assertTrue(self.document.with_attribute("id", "console-filter"))
+        self.assertTrue(self.document.with_attribute("id", "console-filter-questions"))
+        question_filter = self.document.with_attribute("id", "console-filter-questions")[0]
+        self.assertEqual(question_filter["type"], "checkbox")
+        self.assertIn("Filter out '?'", self.html)
         self.assertTrue(self.document.with_attribute("id", "console-follow"))
         self.assertIn("console: '/api/console'", self.javascript)
         self.assertIn("?after=${machineConsoleSequence}", self.javascript)
@@ -122,6 +126,11 @@ class WebUiSourceTests(unittest.TestCase):
         self.assertIn("window.sessionStorage.getItem(storageKey)", self.javascript)
         self.assertIn("entry.dataset.sessionId", self.javascript)
         self.assertIn("consoleFilter.value === 'current'", self.javascript)
+        self.assertIn("event.direction !== 'response'", self.javascript)
+        self.assertIn("consoleFilterQuestions.checked", self.javascript)
+        self.assertIn("discardQuestionEntries", self.javascript)
+        self.assertIn("entry.dataset.questionRequest", self.javascript)
+        self.assertIn("machineConsoleSequence = Math.max", self.javascript)
         self.assertIn("if (machineConsolePaused) return", self.javascript)
         self.assertIn("['?', 'version', 'diagnose'].includes(command)", self.javascript)
         self.assertIn("setMachineConsolePaused(!machineConsolePaused)", self.javascript)
@@ -142,7 +151,8 @@ class WebUiSourceTests(unittest.TestCase):
         )
         self.assertIn(".console-source-web", self.css)
         self.assertIn(".console-icon-button.is-paused", self.css)
-        self.assertIn("Pause freezes this view, not machine traffic", self.html)
+        self.assertIn("Pause stops new entries from being added", self.html)
+        self.assertIn("discards traffic received while paused", self.html)
         self.assertIn("not proof that it was executed", self.html)
 
     def test_machine_identity_updates_from_the_controller_model(self) -> None:

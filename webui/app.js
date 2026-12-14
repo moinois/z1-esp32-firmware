@@ -29,6 +29,7 @@ const mdiCommand = document.querySelector('#mdi-command');
 const mdiSend = document.querySelector('#send-mdi');
 const mdiStatus = document.querySelector('#mdi-status');
 const consoleFilter = document.querySelector('#console-filter');
+const consoleFilterQuestions = document.querySelector('#console-filter-questions');
 const consoleFollowButton = document.querySelector('#console-follow');
 const consolePauseIcon = consoleFollowButton.querySelector('[data-console-icon="pause"]');
 const consoleEndIcon = consoleFollowButton.querySelector('[data-console-icon="end"]');
@@ -712,12 +713,28 @@ function applyConsoleFilterToDisplay() {
   machineConsole.querySelectorAll('.console-entry').forEach(applyConsoleFilter);
 }
 
+/** Identifies the periodic status request without hiding controller responses. */
+function isQuestionRequest(event) {
+  return event.direction !== 'response' && (event.text ?? '').trim() === '?';
+}
+
+/** Stops filtered status requests from consuming the bounded browser log. */
+function discardQuestionEntries() {
+  if (!consoleFilterQuestions.checked) return;
+  machineConsole.querySelectorAll('.console-entry[data-question-request="true"]')
+    .forEach(entry => entry.remove());
+}
+
 /** Adds one cross-transport event without interpreting acceptance as execution. */
 function appendMachineConsoleEvent(event) {
+  if (machineConsolePaused || (consoleFilterQuestions.checked && isQuestionRequest(event))) {
+    return false;
+  }
   const source = consoleSourcePresentation[event.source] ?? consoleSourcePresentation.controller;
   const entry = document.createElement('div');
   entry.className = `console-entry console-source-${event.source in consoleSourcePresentation ? event.source : 'controller'}`;
   entry.dataset.sessionId = typeof event.session_id === 'string' ? event.session_id : '';
+  entry.dataset.questionRequest = isQuestionRequest(event) ? 'true' : 'false';
   if (event.source === 'web' && entry.dataset.sessionId !== currentWebConsoleSession) {
     entry.classList.add('console-other-web-session');
   }
@@ -748,24 +765,29 @@ function appendMachineConsoleEvent(event) {
   }
   entry.append(marker, label, direction, payload);
   machineConsole.append(entry);
+  return true;
 }
 
 /** Polls the ESP32's bounded, non-persistent machine activity history. */
 async function loadMachineConsole() {
-  if (machineConsolePaused || machineConsoleRequestActive) return;
+  if (machineConsoleRequestActive) return;
   machineConsoleRequestActive = true;
   try {
     const result = await json(`${api.console}?after=${machineConsoleSequence}`);
-    if (machineConsolePaused) return;
     const events = Array.isArray(result.events) ? result.events : [];
-    if (events.length > 0 && machineConsole.querySelector('.console-empty')) {
-      machineConsole.replaceChildren();
-    }
-    for (const event of events) appendMachineConsoleEvent(event);
     const latest = Number(result.latest_sequence);
     if (Number.isFinite(latest)) machineConsoleSequence = Math.max(machineConsoleSequence, latest);
-    while (machineConsole.children.length > 120) machineConsole.firstElementChild?.remove();
-    if (events.length > 0) machineConsole.scrollTop = machineConsole.scrollHeight;
+    if (machineConsolePaused) return;
+    const appendableEvents = events.filter(event =>
+      !(consoleFilterQuestions.checked && isQuestionRequest(event)));
+    if (appendableEvents.length > 0 && machineConsole.querySelector('.console-empty')) {
+      machineConsole.replaceChildren();
+    }
+    for (const event of appendableEvents) appendMachineConsoleEvent(event);
+    if (appendableEvents.length > 0) {
+      while (machineConsole.children.length > 120) machineConsole.firstElementChild?.remove();
+      machineConsole.scrollTop = machineConsole.scrollHeight;
+    }
   } catch {
     if (machineConsole.querySelector('.console-empty')) {
       machineConsole.querySelector('.console-empty').textContent = 'Machine activity is temporarily unavailable.';
@@ -1065,6 +1087,9 @@ document.querySelector('#clear-console').addEventListener('click', () => {
   machineConsole.append(emptyMessage);
 });
 consoleFilter.addEventListener('change', applyConsoleFilterToDisplay);
+consoleFilterQuestions.addEventListener('change', () => {
+  discardQuestionEntries();
+});
 consoleFollowButton.addEventListener('click', () => {
   setMachineConsolePaused(!machineConsolePaused);
 });
