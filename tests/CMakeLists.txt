@@ -15,6 +15,7 @@ add_executable(
     camera/test_camera_settings.cpp
     camera/test_camera_hardware_config.cpp
     controller/test_controller_query.cpp
+    controller/test_controller_query_gate.cpp
     controller/test_controller_link.cpp
     controller/test_controller_firmware_transfer.cpp
     controller/test_controller_config_transfer.cpp

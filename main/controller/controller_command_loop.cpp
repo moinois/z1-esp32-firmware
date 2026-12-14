@@ -33,6 +33,7 @@
 #include "application/controller/controller_transfer.hpp"
 #include "application/diagnostics/controller_diagnostics.hpp"
 #include "application/controller/controller_query.hpp"
+#include "application/controller/controller_query_gate.hpp"
 #include "application/controller/controller_link.hpp"
 #include "application/controller/controller_firmware_transfer.hpp"
 #include "application/controller/controller_config_transfer.hpp"
@@ -272,6 +273,7 @@ void controller_command_task(void*) {
     firmware::application::LocalCommandQueue local_commands;
     firmware::application::ControllerQueryScheduler query_scheduler(
         static_cast<std::uint64_t>(esp_timer_get_time() / 1000LL));
+    firmware::application::ControllerQueryGate query_gate;
     firmware::application::ControllerActivityMonitor activity_monitor(
         static_cast<std::uint64_t>(esp_timer_get_time() / 1000LL));
     std::uint8_t input[controller_read_buffer_size];
@@ -386,9 +388,19 @@ void controller_command_task(void*) {
             controller_firmware_transfer_active() ||
             controller_configuration_transfer_active() ||
             controller_factory_transfer_active();
+        const auto query_gate_result = query_gate.evaluate(
+            controller_transfer_active, controller_transfer_frame_pending(),
+            static_cast<std::uint64_t>(esp_timer_get_time() / 1000LL));
+        if (query_gate_result.admission_timeout) {
+            ESP_LOGW(controller_uart_tag,
+                     "controller transfer admission exceeded %llu ms; periodic queries released",
+                     static_cast<unsigned long long>(
+                         firmware::application::ControllerQueryGate::
+                             admission_window_milliseconds));
+        }
         const auto due_queries = query_scheduler.poll(
             static_cast<std::uint64_t>(esp_timer_get_time() / 1000LL),
-            !controller_transfer_active && !controller_transfer_frame_pending());
+            query_gate_result.queries_allowed);
         for (const auto& query : due_queries) {
             const auto encoded = firmware::core::encode_controller_frame(query);
             if (!encoded.empty()) {

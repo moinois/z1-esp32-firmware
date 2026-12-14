@@ -87,6 +87,8 @@ The production capability inventory contains:
 - controller-forwarding suppression, size, and capacity admission;
 - independent file-transfer and streamed-play ownership identities;
 - independent drift-free 300 ms status and 500 ms diagnostic query schedules;
+- bounded transfer-admission query suppression that releases periodic queries
+  after 100 ms if no consumer takes the queued frame;
 - bounded controller status, diagnostic, and version snapshot retention;
 - pending-status selection, fallback status, RSSI insertion, running-state
   detection, and local snapshot response generation;

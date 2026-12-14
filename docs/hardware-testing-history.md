@@ -1941,6 +1941,15 @@ suite, and the release target build passed. The corrected release image was
 installed through `/update`; the target reported the new boot identifier after
 the expected ESP32 restart.
 
+The follow-up implementation adds a bounded admission guard around the
+consumer-owned inbox check. A queued C/D/E frame may suppress periodic queries
+for at most 100 ms while its consumer is expected to dequeue it; if that does
+not happen, periodic queries are released and one warning is emitted. A
+transfer that is actually active remains governed by its existing state machine
+and timeout rules. Host regression tests cover the normal, timeout, active, and
+recovery paths, and the release ESP32-S3 target build passed. No additional
+physical installation is claimed for this guard.
+
 For physical recovery, the Shelly outlet was held off for 12 seconds and on
 for 20 seconds. The target then reported `connected:true`, completed its
 normal `Home` transition, and returned stable `Idle` status in five consecutive

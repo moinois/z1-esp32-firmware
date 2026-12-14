@@ -57,6 +57,7 @@ set(APPLICATION_SOURCES
     src/controller/controller_firmware_transfer.cpp
     src/controller/controller_link.cpp
     src/controller/controller_query.cpp
+    src/controller/controller_query_gate.cpp
     src/controller/controller_snapshots.cpp
     src/controller/controller_transfer.cpp
     src/runtime/ownership.cpp
