@@ -10,7 +10,7 @@ using firmware::application::web_volume;
 TEST_CASE(web_001_main_and_video_servers_use_exact_independent_limits) {
     REQUIRE_EQ(main_http_server.port, 80U);
     REQUIRE_EQ(main_http_server.maximum_open_sockets, 10U);
-    REQUIRE_EQ(main_http_server.maximum_uri_handlers, 14U);
+    REQUIRE_EQ(main_http_server.maximum_uri_handlers, 15U);
     REQUIRE_EQ(main_http_server.send_wait_seconds, 5U);
     REQUIRE_EQ(video_http_server.port, 82U);
     REQUIRE_EQ(video_http_server.control_port, 32764U);
