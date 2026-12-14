@@ -88,10 +88,26 @@ class WebUiSourceTests(unittest.TestCase):
         self.assertTrue(self.document.with_attribute("id", "machine-state"))
         for axis in ("x", "y", "z", "a"):
             self.assertTrue(self.document.with_attribute("id", f"position-{axis}"))
+            self.assertTrue(
+                self.document.with_attribute("id", f"secondary-position-{axis}")
+            )
         self.assertTrue(self.document.with_attribute("id", "coordinate-system"))
+        self.assertTrue(self.document.with_attribute("id", "coordinate-display-label"))
+        for mode in ("mcs", "wcs"):
+            button = self.document.with_attribute("id", f"coordinate-mode-{mode}")[0]
+            self.assertEqual(button["type"], "button")
+            self.assertIn("aria-pressed", button)
+        self.assertIn('aria-label="Primary coordinate display"', self.html)
+        self.assertIn("machine.machine_position", self.javascript)
         self.assertIn("machine.work_position", self.javascript)
         self.assertIn("machine.coordinate_system", self.javascript)
         self.assertIn("formatPosition", self.javascript)
+        self.assertIn("toFixed(3)", self.javascript)
+        self.assertIn("selectedCoordinateMode", self.javascript)
+        self.assertIn("secondaryMode", self.javascript)
+        self.assertIn("WCS (${machine.coordinate_system})", self.javascript)
+        self.assertIn("coordinateModeButtons.MCS", self.javascript)
+        self.assertIn("coordinateModeButtons.WCS", self.javascript)
         self.assertIn("machine: '/api/machine'", self.javascript)
         self.assertIn("window.setInterval(loadMachineStatus, 1000)", self.javascript)
         self.assertIn("machine.jog_available === true", self.javascript)

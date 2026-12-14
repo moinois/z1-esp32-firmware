@@ -23,6 +23,11 @@ const unlockDialog = document.querySelector('#unlock-dialog');
 const resetButton = document.querySelector('#reset-machine');
 const resetDialog = document.querySelector('#reset-dialog');
 const coordinateSystemElement = document.querySelector('#coordinate-system');
+const coordinateDisplayLabel = document.querySelector('#coordinate-display-label');
+const coordinateModeButtons = Object.freeze({
+  MCS: document.querySelector('#coordinate-mode-mcs'),
+  WCS: document.querySelector('#coordinate-mode-wcs'),
+});
 const machineConsole = document.querySelector('#machine-console');
 const mdiForm = document.querySelector('#mdi-form');
 const mdiCommand = document.querySelector('#mdi-command');
@@ -38,6 +43,12 @@ const positionElements = Object.freeze({
   y: document.querySelector('#position-y'),
   z: document.querySelector('#position-z'),
   a: document.querySelector('#position-a'),
+});
+const secondaryPositionElements = Object.freeze({
+  x: document.querySelector('#secondary-position-x'),
+  y: document.querySelector('#secondary-position-y'),
+  z: document.querySelector('#secondary-position-z'),
+  a: document.querySelector('#secondary-position-a'),
 });
 const api = Object.freeze({
   firmwareInfo: '/api/firmware/info',
@@ -67,6 +78,8 @@ let machineConsoleSequence = 0;
 let machineConsolePaused = false;
 let unlockSequenceActive = false;
 let currentBootId = null;
+let selectedCoordinateMode = 'MCS';
+let latestMachineStatus = null;
 
 /** Restores one opaque per-tab identity used only to label Web console events. */
 function webConsoleSessionId() {
@@ -583,15 +596,57 @@ async function loadDeviceDetails() {
   }
 }
 
-/** Formats controller coordinates at the same precision used by status frames. */
+/** Formats controller coordinates for the physical precision shown by the UI. */
 function formatPosition(value) {
   const numeric = Number(value);
   if (!Number.isFinite(numeric)) return '—';
-  return (Math.abs(numeric) < 0.00005 ? 0 : numeric).toFixed(4);
+  return (Math.abs(numeric) < 0.0005 ? 0 : numeric).toFixed(3);
+}
+
+/** Updates the primary coordinate selector without changing the retained status. */
+function updateCoordinateModeButtons() {
+  for (const [mode, button] of Object.entries(coordinateModeButtons)) {
+    button.setAttribute('aria-pressed', String(mode === selectedCoordinateMode));
+  }
+}
+
+/** Renders both coordinate systems while keeping the selected one prominent. */
+function renderPositions(machine) {
+  const connected = machine?.connected === true;
+  const machinePosition = connected && machine?.machine_position && typeof machine.machine_position === 'object'
+    ? machine.machine_position
+    : {};
+  const workPosition = connected && machine?.work_position && typeof machine.work_position === 'object'
+    ? machine.work_position
+    : {};
+  const primary = selectedCoordinateMode === 'MCS' ? machinePosition : workPosition;
+  const secondary = selectedCoordinateMode === 'MCS' ? workPosition : machinePosition;
+  const secondaryMode = selectedCoordinateMode === 'MCS' ? 'WCS' : 'MCS';
+  coordinateDisplayLabel.textContent = `${selectedCoordinateMode} coordinates`;
+  coordinateSystemElement.textContent = !connected
+    ? '—'
+    : selectedCoordinateMode === 'MCS'
+      ? 'MCS'
+      : (typeof machine.coordinate_system === 'string' && machine.coordinate_system
+        ? `WCS (${machine.coordinate_system})`
+        : 'WCS');
+  for (const [axis, element] of Object.entries(positionElements)) {
+    element.textContent = formatPosition(primary[axis]);
+    secondaryPositionElements[axis].textContent = `${secondaryMode}: ${formatPosition(secondary[axis])}`;
+  }
+}
+
+/** Selects the prominent coordinate system shown on the Control panel. */
+function selectCoordinateMode(mode) {
+  if (mode !== 'MCS' && mode !== 'WCS') return;
+  selectedCoordinateMode = mode;
+  updateCoordinateModeButtons();
+  renderPositions(latestMachineStatus ?? {connected: false});
 }
 
 /** Applies one server-authoritative controller state to both control surfaces. */
 function applyMachineStatus(machine) {
+  latestMachineStatus = machine;
   const connected = machine?.connected === true;
   currentMachineConnected = connected;
   const state = connected && typeof machine.state === 'string' ? machine.state : 'Unavailable';
@@ -610,15 +665,7 @@ function applyMachineStatus(machine) {
   const unlockAvailable = connected && machine.unlock_available === true;
   unlockButton.disabled = !unlockAvailable || unlockSequenceActive;
   resetButton.disabled = !(connected && machine.reset_available === true);
-  const workPosition = connected && machine?.work_position && typeof machine.work_position === 'object'
-    ? machine.work_position
-    : {};
-  for (const [axis, element] of Object.entries(positionElements)) {
-    element.textContent = formatPosition(workPosition[axis]);
-  }
-  coordinateSystemElement.textContent = connected && typeof machine.coordinate_system === 'string'
-    ? machine.coordinate_system
-    : '—';
+  renderPositions(machine);
   updateMdiAvailability();
   renderDeviceStatus();
 }
@@ -1075,6 +1122,8 @@ resetDialog.addEventListener('close', () => {
 });
 
 mdiCommand.addEventListener('input', updateMdiAvailability);
+coordinateModeButtons.MCS.addEventListener('click', () => selectCoordinateMode('MCS'));
+coordinateModeButtons.WCS.addEventListener('click', () => selectCoordinateMode('WCS'));
 mdiForm.addEventListener('submit', event => {
   event.preventDefault();
   if (!mdiSend.disabled) sendMdiCommand();

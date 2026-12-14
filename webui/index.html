@@ -36,18 +36,23 @@
           <div class="position-heading">
             <div>
               <span class="machine-state-label">Position</span>
-              <strong>Work coordinates</strong>
+              <strong id="coordinate-display-label">MCS coordinates</strong>
             </div>
             <div class="coordinate-system">
               <span class="machine-state-label">Coordinate system</span>
               <strong id="coordinate-system">—</strong>
             </div>
           </div>
+          <div class="position-mode-toggle" role="group" aria-label="Primary coordinate display">
+            <span class="machine-state-label">Show</span>
+            <button id="coordinate-mode-mcs" type="button" aria-pressed="true">MCS</button>
+            <button id="coordinate-mode-wcs" type="button" aria-pressed="false">WCS</button>
+          </div>
           <dl class="position-grid">
-            <div><dt>X</dt><dd><span id="position-x">—</span><small>mm</small></dd></div>
-            <div><dt>Y</dt><dd><span id="position-y">—</span><small>mm</small></dd></div>
-            <div><dt>Z</dt><dd><span id="position-z">—</span><small>mm</small></dd></div>
-            <div><dt>A</dt><dd><span id="position-a">—</span><small>°</small></dd></div>
+            <div><dt>X</dt><dd><span id="position-x">—</span><small>mm</small></dd><small id="secondary-position-x" class="secondary-position">WCS: —</small></div>
+            <div><dt>Y</dt><dd><span id="position-y">—</span><small>mm</small></dd><small id="secondary-position-y" class="secondary-position">WCS: —</small></div>
+            <div><dt>Z</dt><dd><span id="position-z">—</span><small>mm</small></dd><small id="secondary-position-z" class="secondary-position">WCS: —</small></div>
+            <div><dt>A</dt><dd><span id="position-a">—</span><small>°</small></dd><small id="secondary-position-a" class="secondary-position">WCS: —</small></div>
           </dl>
         </div>
         <div class="control-layout">
