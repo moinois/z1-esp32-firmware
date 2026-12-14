@@ -751,13 +751,18 @@ function consoleSourceDetails(event) {
   return `Web UI · ${address} · ${session}`;
 }
 
-function applyConsoleFilter(entry) {
-  entry.hidden = consoleFilter.value === 'current'
-    && entry.dataset.sessionId !== currentWebConsoleSession;
+/** Identifies events explicitly originating from this browser tab. */
+function isCurrentWebSessionEvent(event) {
+  return event.source === 'web' && event.session_id === currentWebConsoleSession;
 }
 
-function applyConsoleFilterToDisplay() {
-  machineConsole.querySelectorAll('.console-entry').forEach(applyConsoleFilter);
+/** Keeps the selected session filter from retaining hidden entries in the bounded log. */
+function discardOtherSessionEntries() {
+  if (consoleFilter.value !== 'current') return;
+  machineConsole.querySelectorAll('.console-entry')
+    .forEach(entry => {
+      if (entry.dataset.currentSessionEvent !== 'true') entry.remove();
+    });
 }
 
 /** Identifies the periodic status request without hiding controller responses. */
@@ -769,24 +774,32 @@ function isQuestionRequest(event) {
 function discardQuestionEntries() {
   if (!consoleFilterQuestions.checked) return;
   machineConsole.querySelectorAll('.console-entry[data-question-request="true"]')
-    .forEach(entry => entry.remove());
+    .forEach(entry => {
+      if (entry.dataset.currentSessionEvent !== 'true') entry.remove();
+    });
+}
+
+/** Decides whether an event may consume the browser's bounded console history. */
+function shouldAppendMachineConsoleEvent(event) {
+  if (machineConsolePaused) return false;
+  const currentSessionEvent = isCurrentWebSessionEvent(event);
+  if (consoleFilter.value === 'current' && !currentSessionEvent) return false;
+  return !(consoleFilterQuestions.checked && isQuestionRequest(event) && !currentSessionEvent);
 }
 
 /** Adds one cross-transport event without interpreting acceptance as execution. */
 function appendMachineConsoleEvent(event) {
-  if (machineConsolePaused || (consoleFilterQuestions.checked && isQuestionRequest(event))) {
-    return false;
-  }
+  if (!shouldAppendMachineConsoleEvent(event)) return false;
   const source = consoleSourcePresentation[event.source] ?? consoleSourcePresentation.controller;
+  const currentSessionEvent = isCurrentWebSessionEvent(event);
   const entry = document.createElement('div');
   entry.className = `console-entry console-source-${event.source in consoleSourcePresentation ? event.source : 'controller'}`;
   entry.dataset.sessionId = typeof event.session_id === 'string' ? event.session_id : '';
+  entry.dataset.currentSessionEvent = String(currentSessionEvent);
   entry.dataset.questionRequest = isQuestionRequest(event) ? 'true' : 'false';
   if (event.source === 'web' && entry.dataset.sessionId !== currentWebConsoleSession) {
     entry.classList.add('console-other-web-session');
   }
-  applyConsoleFilter(entry);
-
   const marker = document.createElement('span');
   marker.className = 'console-source-icon';
   marker.append(createConsoleSourceIcon(source));
@@ -824,9 +837,7 @@ async function loadMachineConsole() {
     const events = Array.isArray(result.events) ? result.events : [];
     const latest = Number(result.latest_sequence);
     if (Number.isFinite(latest)) machineConsoleSequence = Math.max(machineConsoleSequence, latest);
-    if (machineConsolePaused) return;
-    const appendableEvents = events.filter(event =>
-      !(consoleFilterQuestions.checked && isQuestionRequest(event)));
+    const appendableEvents = events.filter(shouldAppendMachineConsoleEvent);
     if (appendableEvents.length > 0 && machineConsole.querySelector('.console-empty')) {
       machineConsole.replaceChildren();
     }
@@ -1135,7 +1146,10 @@ document.querySelector('#clear-console').addEventListener('click', () => {
   emptyMessage.textContent = 'Display cleared. Waiting for new machine activity…';
   machineConsole.append(emptyMessage);
 });
-consoleFilter.addEventListener('change', applyConsoleFilterToDisplay);
+consoleFilter.addEventListener('change', () => {
+  discardOtherSessionEntries();
+  discardQuestionEntries();
+});
 consoleFilterQuestions.addEventListener('change', () => {
   discardQuestionEntries();
 });

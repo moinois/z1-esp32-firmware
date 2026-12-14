@@ -142,6 +142,11 @@ class WebUiSourceTests(unittest.TestCase):
         self.assertIn("window.sessionStorage.getItem(storageKey)", self.javascript)
         self.assertIn("entry.dataset.sessionId", self.javascript)
         self.assertIn("consoleFilter.value === 'current'", self.javascript)
+        self.assertIn("event.source === 'web'", self.javascript)
+        self.assertIn("isCurrentWebSessionEvent", self.javascript)
+        self.assertIn("shouldAppendMachineConsoleEvent", self.javascript)
+        self.assertIn("discardOtherSessionEntries", self.javascript)
+        self.assertIn("entry.dataset.currentSessionEvent", self.javascript)
         self.assertIn("event.direction !== 'response'", self.javascript)
         self.assertIn("consoleFilterQuestions.checked", self.javascript)
         self.assertIn("discardQuestionEntries", self.javascript)
@@ -169,6 +174,8 @@ class WebUiSourceTests(unittest.TestCase):
         self.assertIn(".console-icon-button.is-paused", self.css)
         self.assertIn("Pause stops new entries from being added", self.html)
         self.assertIn("discards traffic received while paused", self.html)
+        self.assertIn("discards other sessions before they enter the browser log", self.html)
+        self.assertIn("Filter out '?' keeps requests from this Web session", self.html)
         self.assertIn("not proof that it was executed", self.html)
 
     def test_machine_identity_updates_from_the_controller_model(self) -> None:
