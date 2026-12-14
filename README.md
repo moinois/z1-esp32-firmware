@@ -267,7 +267,8 @@ python3 tools/build_firmware.py --live --flash \
 The generated application image is named by ESP-IDF in
 `<build-dir>/project_description.json`; for the current target it is normally
 `<build-dir>/mainboard_firmware.bin`. Release mode additionally creates
-`<build-dir>/firmware.bin`.
+`<build-dir>/firmware.bin`. Every build also creates the matching
+`<build-dir>/spiffs.bin` image.
 
 The Web UI has an independent SemVer identity in `webui/version.json`, shown in
 the footer of every UI tab. Start a new SPIFFS image by bumping exactly one
@@ -309,6 +310,11 @@ leaves LPC untouched; a versioned choice downloads and checksum-verifies the
 exact controller release asset listed in `release/controller-payloads.json`
 and includes it in the aggregate `firmware.bin` package.
 
+The release workflow uploads `spiffs.bin` as a separate 30-day artifact named
+`spiffs-vVERSION` (with `-dry-run` for an unpublished run). It also includes
+the same file in the verified firmware artifact and, for a published release,
+as the `spiffs.bin` release asset.
+
 ## Running hardware-in-the-loop tests
 
 Hardware tests automatically skip unavailable fixtures and never count a skip
@@ -346,6 +352,48 @@ name may change after reconnecting; inspect `/dev/cu.usb*` when needed. The
 firmware pin map is for the specified mainboard hardware, so a generic
 development board can validate boot, USB, and logging but not the camera, SD,
 CAN, or controller peripherals without the corresponding wiring.
+
+### Install only a new SPIFFS image over USB
+
+Use this when the application firmware and partition table already match the
+image being installed. It writes only the SPIFFS partition and leaves the
+application, NVS, and OTA metadata untouched. Build the image first:
+
+```sh
+python3 tools/build_firmware.py --live --release --build-dir build/release-community
+```
+
+For a release-layout device, the SPIFFS partition starts at `0x340000`:
+
+```sh
+python -m esptool --chip esp32s3 \
+  --port /dev/cu.usbmodem1234561 \
+  --baud 460800 \
+  --before default_reset --after hard_reset \
+  write_flash --flash_mode dio --flash_size 16MB --flash_freq 80m \
+  0x340000 build/release-community/spiffs.bin
+```
+
+If the device is using the development partition table, build without
+`--release` and use its SPIFFS offset `0x420000` instead:
+
+```sh
+python3 tools/build_firmware.py --live --build-dir build/dev-live
+python -m esptool --chip esp32s3 \
+  --port /dev/cu.usbmodem1234561 \
+  --baud 460800 \
+  --before default_reset --after hard_reset \
+  write_flash --flash_mode dio --flash_size 16MB --flash_freq 80m \
+  0x420000 build/dev-live/spiffs.bin
+```
+
+Replace the example serial device with the USB device reported by macOS. If
+the board is not already in the ROM downloader, hold `BOOT`, press and release
+`RESET`/`EN`, release `BOOT`, and run the command again. Never use the
+`0x340000` release offset with a development-layout image, or the `0x420000`
+development offset with a release-layout image. The direct USB command does
+not use the browser's `/updateffs` HTTP endpoint; it writes the matching flash
+partition through the ESP32-S3 ROM bootloader and resets the ESP32 afterwards.
 
 To inspect size allocation:
 

@@ -88,3 +88,11 @@ jobs:
             ${{ matrix.build_dir }}/hardware-selection.json
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload SPIFFS image
+        uses: actions/upload-artifact@v7
+        with:
+          name: spiffs-${{ matrix.profile }}-${{ github.sha }}
+          path: ${{ matrix.build_dir }}/spiffs.bin
+          if-no-files-found: error
+          retention-days: 14

@@ -320,6 +320,7 @@ jobs:
 
           cp "build/$APP_BIN" "dist/z1-mainboard-${RELEASE_TAG}.bin"
           cp build/firmware.bin "dist/z1-firmware-${RELEASE_TAG}.bin"
+          cp build/spiffs.bin dist/spiffs.bin
           cp build/hardware-selection.json dist/hardware-selection.json
           (cd dist && sha256sum *.bin > SHA256SUMS.txt)
           (cd dist && sha256sum --check SHA256SUMS.txt)
@@ -329,6 +330,14 @@ jobs:
         with:
           name: firmware-v${{ inputs.version }}${{ !inputs.publish_release && '-dry-run' || '' }}
           path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload SPIFFS image artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: spiffs-v${{ inputs.version }}${{ !inputs.publish_release && '-dry-run' || '' }}
+          path: build/spiffs.bin
           if-no-files-found: error
           retention-days: 30
 
