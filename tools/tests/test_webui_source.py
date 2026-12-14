@@ -419,6 +419,10 @@ class WebUiSourceTests(unittest.TestCase):
     def test_schema_drives_selects_and_numeric_input_validation(self) -> None:
         self.assertIn("/settings-schema.json", self.javascript)
         self.assertIn("definition?.options ? 'select' : 'input'", self.javascript)
+        self.assertIn("definition?.type === 'boolean' ? 'input'", self.javascript)
+        self.assertIn("control.type = 'checkbox'", self.javascript)
+        self.assertIn("control.checked ? 'true' : 'false'", self.javascript)
+        self.assertIn("setControlValue(control, currentValue)", self.javascript)
         self.assertIn("control.min = String(shown.min)", self.javascript)
         self.assertIn("control.max = String(shown.max)", self.javascript)
         self.assertIn("control.step = String(shown?.step", self.javascript)
@@ -427,6 +431,13 @@ class WebUiSourceTests(unittest.TestCase):
         self.assertIn("frame-duration", self.javascript)
         self.assertIn("Math.floor(numeric / intervalSeconds)", self.javascript)
         self.assertIn("document.createElement('datalist')", self.javascript)
+
+    def test_table_save_validates_only_dirty_rows_and_checks_server_result(self) -> None:
+        self.assertIn("const dirtyRows = [...settings.querySelectorAll('.setting-row')].filter(rowIsDirty)", self.javascript)
+        self.assertNotIn("if (!settingsForm.reportValidity()) return false", self.javascript)
+        self.assertIn("invalidControl.reportValidity()", self.javascript)
+        self.assertIn("result?.ok !== true", self.javascript)
+        self.assertIn("No changes to save", self.javascript)
 
     def test_raw_editor_requires_explicit_validated_whole_file_save(self) -> None:
         self.assertTrue(self.document.with_attribute("id", "raw-editor"))

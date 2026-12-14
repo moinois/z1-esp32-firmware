@@ -348,6 +348,22 @@ function canonicalStoredValue(definition, value) {
   return Number.isFinite(numeric) ? formatNumber(numeric) : value;
 }
 
+/** Returns the persisted text representation of one editable value control. */
+function controlValue(control) {
+  return control instanceof HTMLInputElement && control.type === 'checkbox'
+    ? (control.checked ? 'true' : 'false')
+    : control.value;
+}
+
+/** Applies a persisted text value to one editable value control. */
+function setControlValue(control, value) {
+  if (control instanceof HTMLInputElement && control.type === 'checkbox') {
+    control.checked = ['true', '1', 'yes', 'on'].includes(String(value).trim().toLowerCase());
+  } else {
+    control.value = value;
+  }
+}
+
 /** Returns the currently displayed time-lapse interval in seconds. */
 function currentIntervalSeconds() {
   const item = [...settings.querySelectorAll('.setting-row')]
@@ -359,7 +375,7 @@ function currentIntervalSeconds() {
 /** Converts one row's displayed value to its persisted representation. */
 function storedRowValue(item) {
   const key = item.querySelector('.key').value;
-  return storedFromDisplay(definitionFor(key), item.querySelector('.value').value, currentIntervalSeconds());
+  return storedFromDisplay(definitionFor(key), controlValue(item.querySelector('.value')), currentIntervalSeconds());
 }
 
 /** Reports whether one row differs from its authoritative loaded value. */
@@ -416,7 +432,7 @@ function valueHelp(definition) {
   const typeNames = {boolean: 'Boolean', integer: 'Integer', float: 'Decimal number', string: 'Text'};
   const parts = [typeNames[definition.type] ?? definition.type];
   if (shown.unit) parts.push(shown.unit);
-  if (definition.options) parts.push(`${definition.options.length} choices`);
+  if (definition.options && definition.type !== 'boolean') parts.push(`${definition.options.length} choices`);
   if (shown.min !== undefined && shown.max !== undefined) parts.push(`${shown.min}–${shown.max}`);
   else if (shown.min !== undefined) parts.push(`minimum ${shown.min}`);
   else if (shown.max !== undefined) parts.push(`maximum ${shown.max}`);
@@ -438,12 +454,16 @@ function synchronizeFrameDuration() {
 function replaceValueControl(item, definition, currentValue) {
   const container = item.querySelector('.value-control');
   const shown = presentationFor(definition);
-  const control = document.createElement(definition?.options ? 'select' : 'input');
+  const control = document.createElement(
+    definition?.type === 'boolean' ? 'input' : definition?.options ? 'select' : 'input',
+  );
   control.className = 'value';
-  control.required = true;
+  control.required = definition?.type !== 'boolean';
   control.setAttribute('aria-label', `Value for ${definition?.label || item.querySelector('.key').value || 'setting'}`);
 
-  if (definition?.options) {
+  if (definition?.type === 'boolean') {
+    control.type = 'checkbox';
+  } else if (definition?.options) {
     const known = definition.options.some(option => String(option.value) === currentValue);
     if (!known) {
       const current = document.createElement('option');
@@ -479,7 +499,7 @@ function replaceValueControl(item, definition, currentValue) {
     control.setAttribute('list', list.id);
     container.append(list);
   }
-  control.value = currentValue;
+  setControlValue(control, currentValue);
   const changed = () => {
     if (normalizeKey(item.querySelector('.key').value) === '*MAINBOARD.TIME_INTERVAL_FRAMES') {
       synchronizeFrameDuration();
@@ -521,11 +541,11 @@ function row(setting = {key: '', value: ''}, isNew = false, intervalSeconds = 1)
   replaceValueControl(item, definition, displayed);
 
   reset.addEventListener('click', () => {
-    item.querySelector('.value').value = displayValue(
+    setControlValue(item.querySelector('.value'), displayValue(
       key.value,
       item.dataset.originalStored,
       currentIntervalSeconds(),
-    );
+    ));
     synchronizeFrameDuration();
     updateState();
   });
@@ -537,7 +557,7 @@ function row(setting = {key: '', value: ''}, isNew = false, intervalSeconds = 1)
     updateState();
   });
   key.addEventListener('input', () => {
-    const currentValue = item.querySelector('.value').value;
+    const currentValue = controlValue(item.querySelector('.value'));
     replaceValueControl(item, definitionFor(key.value), currentValue);
     updateState();
   });
@@ -1098,10 +1118,26 @@ async function unlockMachine(moveToSafeZ) {
 
 /** Persists only dirty table values through comment-preserving key updates. */
 async function saveTableChanges() {
-  if (!settingsForm.reportValidity()) return false;
+  const dirtyRows = [...settings.querySelectorAll('.setting-row')].filter(rowIsDirty);
+  if (dirtyRows.length === 0) {
+    status.textContent = 'No changes to save';
+    return true;
+  }
+  for (const item of dirtyRows) {
+    const keyControl = item.querySelector('.key');
+    const valueControl = item.querySelector('.value');
+    const invalidControl = !keyControl.checkValidity()
+      ? keyControl
+      : !valueControl.checkValidity() ? valueControl : null;
+    if (invalidControl) {
+      invalidControl.reportValidity();
+      invalidControl.focus();
+      status.textContent = `Cannot save “${keyControl.value || 'new setting'}”: enter a valid value`;
+      return false;
+    }
+  }
   status.textContent = 'Saving…';
-  const records = [...settings.querySelectorAll('.setting-row')]
-    .filter(rowIsDirty)
+  const records = dirtyRows
     .map(item => ({
       key: item.querySelector('.key').value.trim(),
       value: storedRowValue(item),
@@ -1113,7 +1149,12 @@ async function saveTableChanges() {
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(record),
       });
-      if (!response.ok) throw new Error(await response.text());
+      const responseText = await response.text();
+      let result;
+      try { result = JSON.parse(responseText); } catch { result = null; }
+      if (!response.ok || result?.ok !== true) {
+        throw new Error(responseText || `HTTP ${response.status}`);
+      }
     }
     await loadConfiguration();
     status.textContent = `${records.length} change${records.length === 1 ? '' : 's'} saved`;
