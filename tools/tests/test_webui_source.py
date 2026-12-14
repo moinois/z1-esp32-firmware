@@ -43,21 +43,40 @@ class WebUiSourceTests(unittest.TestCase):
 
     def test_control_settings_and_update_tabs_have_linked_panels(self) -> None:
         control_tab = self.document.with_attribute("id", "control-tab")[0]
+        video_tab = self.document.with_attribute("id", "video-tab")[0]
         settings_tab = self.document.with_attribute("id", "settings-tab")[0]
         updates_tab = self.document.with_attribute("id", "updates-tab")[0]
         self.assertEqual(control_tab["aria-controls"], "control-panel")
         self.assertEqual(control_tab["aria-selected"], "true")
+        self.assertEqual(video_tab["aria-controls"], "video-panel")
+        self.assertEqual(video_tab["aria-selected"], "false")
         self.assertEqual(settings_tab["aria-controls"], "settings-panel")
         self.assertEqual(settings_tab["aria-selected"], "false")
         self.assertEqual(updates_tab["aria-controls"], "updates-panel")
         self.assertEqual(updates_tab["aria-selected"], "false")
         self.assertTrue(self.document.with_attribute("id", "control-panel"))
+        self.assertTrue(self.document.with_attribute("id", "video-panel"))
         self.assertTrue(self.document.with_attribute("id", "settings-panel"))
         self.assertTrue(self.document.with_attribute("id", "updates-panel"))
         self.assertRegex(
             self.html, r'id="updates-tab"[^>]*>Maintenance</button>'
         )
         self.assertIn("selectTab", self.javascript)
+
+    def test_video_tab_uses_attached_camera_websocket_and_fullscreen(self) -> None:
+        self.assertTrue(self.document.with_attribute("id", "video-attach"))
+        fullscreen = self.document.with_attribute("id", "video-fullscreen")[0]
+        self.assertIn("disabled", fullscreen)
+        self.assertTrue(self.document.with_attribute("id", "video-frame"))
+        self.assertIn("start_stream", self.javascript)
+        self.assertIn("stop_stream", self.javascript)
+        self.assertIn(":82/ws_video", self.javascript)
+        self.assertIn("videoTab.getAttribute('aria-selected') !== 'true'", self.javascript)
+        self.assertIn("detachVideoStream('Camera detached when leaving the Video tab')", self.javascript)
+        self.assertIn("requestFullscreen()", self.javascript)
+        self.assertIn("document.exitFullscreen()", self.javascript)
+        self.assertIn("fullscreenchange", self.javascript)
+        self.assertIn("video-stage.is-fullscreen", self.css)
 
     def test_control_panel_has_bounded_jog_state_and_emergency_controls(self) -> None:
         jog_buttons = [
@@ -180,8 +199,13 @@ class WebUiSourceTests(unittest.TestCase):
 
     def test_machine_identity_updates_from_the_controller_model(self) -> None:
         self.assertTrue(self.document.with_attribute("id", "machine-model"))
+        self.assertIn("COMMUNITY EDITION", self.html)
         self.assertIn("machine.model_name", self.javascript)
-        self.assertIn("document.title = `${machine.model_name} configuration`", self.javascript)
+        self.assertIn("document.title = `${machine.model_name} | Community Edition`", self.javascript)
+        self.assertIn("Communication firmware ${firmware.version}", self.javascript)
+        self.assertIn("Motion firmware ${motionFirmwareVersion}", self.javascript)
+        self.assertIn("Host name: ${host} (${address})", self.javascript)
+        self.assertIn("machine.motion_firmware_version", self.javascript)
         self.assertIn(
             "{action: 'identify', session_id: currentWebConsoleSession}",
             self.javascript,

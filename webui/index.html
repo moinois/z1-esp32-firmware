@@ -9,12 +9,13 @@
 <body>
   <main>
     <header>
-      <p id="machine-model" class="eyebrow">MAKERA Z1</p>
-      <h1>Firmware and configuration</h1>
+      <p class="eyebrow">COMMUNITY EDITION</p>
+      <h1 id="machine-model">Makera Z1</h1>
       <p id="device-status" class="status">Connecting…</p>
     </header>
     <nav class="tabs" role="tablist" aria-label="Device management">
       <button id="control-tab" type="button" role="tab" aria-selected="true" aria-controls="control-panel">Control</button>
+      <button id="video-tab" type="button" role="tab" aria-selected="false" aria-controls="video-panel" tabindex="-1">Video</button>
       <button id="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="settings-panel" tabindex="-1">Settings</button>
       <button id="updates-tab" type="button" role="tab" aria-selected="false" aria-controls="updates-panel" tabindex="-1">Maintenance</button>
     </nav>
@@ -137,6 +138,26 @@
             <p id="mdi-status" class="mdi-status" role="status"></p>
           </form>
         </div>
+      </section>
+    </div>
+    <div id="video-panel" role="tabpanel" aria-labelledby="video-tab" hidden>
+      <section aria-labelledby="video-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">CAMERA</p>
+            <h2 id="video-title">Video</h2>
+            <p class="section-description">Attach the live camera only while this tab is selected. Leaving the tab detaches the stream automatically.</p>
+          </div>
+          <div class="video-actions">
+            <button id="video-attach" type="button">Attach</button>
+            <button id="video-fullscreen" type="button" class="secondary" disabled>Fullscreen</button>
+          </div>
+        </div>
+        <div id="video-stage" class="video-stage" aria-live="polite">
+          <p id="video-placeholder" class="video-placeholder">Select Attach to start the live camera stream.</p>
+          <img id="video-frame" class="video-frame" alt="Live camera view" hidden>
+        </div>
+        <p id="video-status" class="video-status" role="status">Camera detached</p>
       </section>
     </div>
     <div id="settings-panel" role="tabpanel" aria-labelledby="settings-tab" hidden>

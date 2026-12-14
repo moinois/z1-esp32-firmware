@@ -859,6 +859,8 @@ esp_err_t machine_get_handler(httpd_req_t* request) {
     const auto observed = observed_machine_status();
     const auto model_identifier =
         shared_controller_snapshots().latest_model_identifier();
+    const auto motion_firmware_version =
+        shared_controller_snapshots().latest_controller_version();
     const bool connected = observed.connected;
     const bool transfer_active = machine_control_transfer_active();
     const bool controls_available = !transfer_active;
@@ -881,6 +883,10 @@ esp_err_t machine_get_handler(httpd_req_t* request) {
                               firmware::application::machine_reset_available(
                                   connected, transfer_active)) == nullptr ||
         !add_machine_model(root, model_identifier) ||
+        (motion_firmware_version.has_value()
+             ? cJSON_AddStringToObject(root, "motion_firmware_version",
+                                       motion_firmware_version->c_str()) == nullptr
+             : cJSON_AddNullToObject(root, "motion_firmware_version") == nullptr) ||
         !add_position(root, "machine_position", status.machine_position) ||
         !add_position(root, "work_position", status.work_position) ||
         (status.coordinate_system.has_value()

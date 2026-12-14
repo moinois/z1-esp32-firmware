@@ -4,6 +4,7 @@
 #include "application/controller/controller_snapshots.hpp"
 
 #include <string>
+#include <optional>
 #include <atomic>
 #include <thread>
 
@@ -194,6 +195,14 @@ TEST_CASE(stat_009_version_uses_short_nul_terminated_controller_prefix) {
     const auto reply = snapshots.version_reply();
     REQUIRE_EQ(reply.type, 0x90U);
     REQUIRE_EQ(text(reply.payload), std::string("version = 1.2.0.1.13\n"));
+}
+
+TEST_CASE(stat_009_exposes_the_latest_controller_version_without_mainboard_suffix) {
+    firmware::application::ControllerSnapshots snapshots;
+    snapshots.update_version(ByteVector{'2', '.', '3', '.', '1', 'c', 0U});
+
+    REQUIRE_EQ(snapshots.latest_controller_version(),
+               std::optional<std::string>("2.3.1c"));
 }
 
 TEST_CASE(project_version_can_append_the_community_marker) {

@@ -79,6 +79,7 @@ void ControllerSnapshots::update_diagnostic(core::BytesView payload) {
 }
 
 void ControllerSnapshots::update_version(core::BytesView payload) {
+    const std::lock_guard<std::mutex> lock(version_mutex_);
     replace_text_prefix(version_, payload);
 }
 
@@ -167,6 +168,7 @@ core::Frame ControllerSnapshots::version_reply(bool community_version) const {
     constexpr std::string_view prefix = "version = ";
     core::ByteVector payload(prefix.begin(), prefix.end());
 
+    const std::lock_guard<std::mutex> lock(version_mutex_);
     const auto nul = std::find(version_.begin(), version_.end(), 0U);
     const std::size_t controller_length = static_cast<std::size_t>(nul - version_.begin());
     if (controller_length > 0U && controller_length <= maximum_controller_version_prefix) {
@@ -180,6 +182,14 @@ core::Frame ControllerSnapshots::version_reply(bool community_version) const {
     }
     payload.push_back('\n');
     return {core::protocol::console_message, std::move(payload)};
+}
+
+std::optional<std::string> ControllerSnapshots::latest_controller_version() const {
+    const std::lock_guard<std::mutex> lock(version_mutex_);
+    const auto nul = std::find(version_.begin(), version_.end(), 0U);
+    if (nul == version_.begin()) return std::nullopt;
+    return std::string(reinterpret_cast<const char*>(version_.data()),
+                       static_cast<std::size_t>(nul - version_.begin()));
 }
 
 std::optional<core::ByteVector> ControllerSnapshots::latest_observed_status() const {

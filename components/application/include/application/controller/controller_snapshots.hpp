@@ -9,6 +9,7 @@
 #include <deque>
 #include <mutex>
 #include <optional>
+#include <string>
 
 namespace firmware::application {
 
@@ -39,6 +40,9 @@ public:
     /// Creates the mainboard version response with optional controller and community markers.
     core::Frame version_reply(bool community_version = false) const;
 
+    /// Returns the latest controller-provided version prefix without the mainboard suffix.
+    std::optional<std::string> latest_controller_version() const;
+
     /** Returns the newest controller-origin status without consuming pending
      *  host notifications, or no value before the first real status frame. */
     std::optional<core::ByteVector> latest_observed_status() const;
@@ -63,6 +67,7 @@ private:
     mutable std::mutex status_mutex_;
     core::ByteVector diagnostic_;
     core::ByteVector version_;
+    mutable std::mutex version_mutex_;
     std::optional<std::uint32_t> model_identifier_;
     mutable std::mutex model_mutex_;
 };

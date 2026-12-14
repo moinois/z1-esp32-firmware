@@ -13,6 +13,13 @@ const rawSettings = document.querySelector('#raw-settings');
 const advancedMode = document.querySelector('#advanced-mode');
 const webUiVersionElement = document.querySelector('#webui-version');
 const machineModelElement = document.querySelector('#machine-model');
+const videoTab = document.querySelector('#video-tab');
+const videoAttachButton = document.querySelector('#video-attach');
+const videoFullscreenButton = document.querySelector('#video-fullscreen');
+const videoStage = document.querySelector('#video-stage');
+const videoPlaceholder = document.querySelector('#video-placeholder');
+const videoFrame = document.querySelector('#video-frame');
+const videoStatus = document.querySelector('#video-status');
 const machineStateElement = document.querySelector('#machine-state');
 const machineConnection = document.querySelector('#machine-connection');
 const controlStatus = document.querySelector('#control-status');
@@ -70,6 +77,9 @@ let rawLineEnding = '\n';
 let activeSettingsView = 'table';
 let suggestionSequence = 0;
 let deviceIdentityDetails = [];
+let deviceHostName = null;
+let deviceIpAddress = null;
+let motionFirmwareVersion = null;
 let currentMachineState = 'Unavailable';
 let currentMachineConnected = false;
 let machineStatusRequestActive = false;
@@ -80,6 +90,10 @@ let unlockSequenceActive = false;
 let currentBootId = null;
 let selectedCoordinateMode = 'MCS';
 let latestMachineStatus = null;
+let videoSocket = null;
+let videoObjectUrl = null;
+let videoAttached = false;
+let videoHasFrame = false;
 
 /** Restores one opaque per-tab identity used only to label Web console events. */
 function webConsoleSessionId() {
@@ -121,14 +135,110 @@ async function loadWebUiVersion() {
 /** Keeps the compact header summary synchronized with device and machine data. */
 function renderDeviceStatus() {
   const details = [...deviceIdentityDetails];
+  const host = deviceHostName || 'unknown';
+  const address = deviceIpAddress || 'IP unavailable';
+  details.push(`Host name: ${host} (${address})`);
+  if (motionFirmwareVersion) details.push(`Motion firmware ${motionFirmwareVersion}`);
   if (currentMachineState) details.push(currentMachineState);
   document.querySelector('#device-status').textContent = details.length
     ? details.join(' · ')
     : 'Device information unavailable';
 }
 
+/** Returns the dedicated video WebSocket endpoint for the current host. */
+function videoWebSocketUrl() {
+  const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws';
+  return `${scheme}://${window.location.hostname}:82/ws_video`;
+}
+
+/** Synchronizes the live-video controls with the current WebSocket state. */
+function updateVideoControls() {
+  const connecting = videoSocket?.readyState === WebSocket.CONNECTING;
+  videoAttachButton.textContent = connecting || videoAttached ? 'Detach' : 'Attach';
+  // Keep the action enabled while connecting so the user can cancel a slow
+  // camera connection without waiting for the handshake to finish.
+  videoAttachButton.disabled = false;
+  videoFullscreenButton.disabled = !videoHasFrame;
+  videoFrame.hidden = !videoHasFrame;
+  videoPlaceholder.hidden = videoHasFrame;
+}
+
+/** Releases the live camera socket and every object URL owned by this page. */
+function detachVideoStream(message = 'Camera detached') {
+  const socket = videoSocket;
+  videoSocket = null;
+  videoAttached = false;
+  if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
+    if (socket.readyState === WebSocket.OPEN) socket.send('stop_stream');
+    socket.close();
+  }
+  if (videoObjectUrl !== null) {
+    URL.revokeObjectURL(videoObjectUrl);
+    videoObjectUrl = null;
+  }
+  videoFrame.removeAttribute('src');
+  videoHasFrame = false;
+  videoStatus.textContent = message;
+  updateVideoControls();
+}
+
+/** Opens the live camera only from the selected Video tab. */
+function attachVideoStream() {
+  if (videoSocket || videoTab.getAttribute('aria-selected') !== 'true') return;
+  videoStatus.textContent = 'Connecting to the camera…';
+  const socket = new WebSocket(videoWebSocketUrl());
+  socket.binaryType = 'blob';
+  videoSocket = socket;
+  updateVideoControls();
+  socket.addEventListener('open', () => {
+    if (videoSocket !== socket) return;
+    socket.send('start_stream');
+    videoAttached = true;
+    videoStatus.textContent = 'Camera attached';
+    updateVideoControls();
+  });
+  socket.addEventListener('message', event => {
+    if (videoSocket !== socket) return;
+    if (typeof event.data === 'string') {
+      videoStatus.textContent = event.data;
+      return;
+    }
+    const blob = event.data instanceof Blob
+      ? event.data
+      : new Blob([event.data], {type: 'image/jpeg'});
+    if (videoObjectUrl !== null) URL.revokeObjectURL(videoObjectUrl);
+    videoObjectUrl = URL.createObjectURL(blob);
+    videoFrame.src = videoObjectUrl;
+    videoHasFrame = true;
+    updateVideoControls();
+  });
+  socket.addEventListener('error', () => {
+    if (videoSocket === socket) videoStatus.textContent = 'Camera connection failed';
+  });
+  socket.addEventListener('close', () => {
+    if (videoSocket !== socket) return;
+    videoSocket = null;
+    videoAttached = false;
+    videoStatus.textContent = 'Camera detached';
+    updateVideoControls();
+  });
+}
+
+/** Enters browser fullscreen for the live video stage; Escape exits natively. */
+async function toggleVideoFullscreen() {
+  if (!videoHasFrame) return;
+  if (document.fullscreenElement === videoStage) {
+    await document.exitFullscreen();
+  } else {
+    await videoStage.requestFullscreen();
+  }
+}
+
 /** Selects one management tab and keeps its ARIA state synchronized. */
 function selectTab(selected) {
+  if (selected !== videoTab && videoSocket !== null) {
+    detachVideoStream('Camera detached when leaving the Video tab');
+  }
   for (const tab of tabs) {
     const active = tab === selected;
     tab.setAttribute('aria-selected', String(active));
@@ -147,6 +257,25 @@ tabs.forEach((tab, index) => {
     selectTab(next);
     next.focus();
   });
+});
+
+videoAttachButton.addEventListener('click', () => {
+  if (videoSocket !== null) {
+    detachVideoStream();
+  } else {
+    attachVideoStream();
+  }
+});
+videoFullscreenButton.addEventListener('click', () => {
+  toggleVideoFullscreen().catch(() => {
+    videoStatus.textContent = 'Fullscreen is not available in this browser';
+  });
+});
+document.addEventListener('fullscreenchange', () => {
+  videoStage.classList.toggle('is-fullscreen', document.fullscreenElement === videoStage);
+  videoFullscreenButton.textContent = document.fullscreenElement === videoStage
+    ? 'Exit fullscreen'
+    : 'Fullscreen';
 });
 
 /** Returns schema metadata for an exact configuration key, ignoring key case. */
@@ -558,6 +687,10 @@ async function loadConfiguration() {
   settingsSchema = schema;
   rebuildLayoutIndex();
   configurationRecords = configuration.settings;
+  const machineNameRecord = effectiveSettings(configurationRecords)
+    .find(record => normalizeKey(record.key) === 'WIFI.MACHINE_NAME');
+  deviceHostName = machineNameRecord?.value?.trim() || null;
+  renderDeviceStatus();
   renderTable();
   if (rawResult.error) {
     rawBaseline = null;
@@ -580,8 +713,8 @@ async function loadDeviceDetails() {
   const wifi = wifiResult.status === 'fulfilled' ? wifiResult.value : null;
   currentBootId = typeof firmware?.boot_id === 'string' ? firmware.boot_id : null;
   deviceIdentityDetails = [];
-  if (firmware) deviceIdentityDetails.push(`Firmware ${firmware.version}`);
-  if (wifi) deviceIdentityDetails.push(wifi.ipv4_address || 'no network address');
+  if (firmware) deviceIdentityDetails.push(`Communication firmware ${firmware.version}`);
+  deviceIpAddress = wifi?.ipv4_address || null;
   renderDeviceStatus();
   const diagnostics = document.querySelector('#wifi');
   diagnostics.replaceChildren();
@@ -652,9 +785,13 @@ function applyMachineStatus(machine) {
   const state = connected && typeof machine.state === 'string' ? machine.state : 'Unavailable';
   const stateToken = state.trim().toLowerCase().split(/[^a-z0-9]+/, 1)[0] || 'unknown';
   currentMachineState = state;
+  motionFirmwareVersion = typeof machine?.motion_firmware_version === 'string'
+    && machine.motion_firmware_version
+    ? machine.motion_firmware_version
+    : null;
   if (typeof machine?.model_name === 'string' && machine.model_name) {
-    machineModelElement.textContent = machine.model_name.toUpperCase();
-    document.title = `${machine.model_name} configuration`;
+    machineModelElement.textContent = machine.model_name;
+    document.title = `${machine.model_name} | Community Edition`;
   }
   machineStateElement.textContent = state;
   machineStateElement.dataset.state = stateToken;
