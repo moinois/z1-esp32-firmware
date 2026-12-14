@@ -9,6 +9,8 @@
 #include "freertos/task.h"
 
 #include <algorithm>
+#include <charconv>
+#include <cstdio>
 #include <string_view>
 
 namespace firmware::target {
@@ -16,6 +18,7 @@ namespace {
 
 constexpr char tag[] = "MOCK_CTRL";
 constexpr std::string_view mock_version = "mock-controller-1";
+constexpr std::string_view mock_model = "model = Z1, 4, 1, 0\n";
 constexpr std::string_view mock_status =
     "<Idle|MPos:0.0000,0.0000,0.0000,0.0000,0.0000|C:0,0,0,0>\n";
 constexpr std::string_view mock_diagnostic =
@@ -32,11 +35,47 @@ constexpr std::string_view transfer_cancel_command_prefix =
     "mock-transfer-cancel ";
 constexpr std::string_view time_command_prefix = "mock-time ";
 constexpr std::string_view controller_command_prefix = "mock-command ";
+constexpr std::string_view goto_command_prefix = "goto ";
+constexpr std::string_view cancel_play_command = "play-cancel";
 constexpr std::uint64_t transfer_timeout_delay_milliseconds = 5200U;
 
 // Converts text constants to owned protocol payloads.
 firmware::core::ByteVector bytes(std::string_view text) {
     return {text.begin(), text.end()};
+}
+
+// Parses one decimal test-fixture argument without accepting trailing text.
+template <typename Integer>
+bool parse_decimal(std::string_view text, Integer& value) {
+    const char* first = text.data();
+    const char* last = first + text.size();
+    const auto parsed = std::from_chars(first, last, value);
+    return parsed.ec == std::errc{} && parsed.ptr == last;
+}
+
+// Makes one LPC-originated goto progress packet observable to HIL hosts.
+firmware::core::ByteVector goto_progress_message(
+    firmware::core::BytesView payload) {
+    if (payload.size() < 10U) {
+        return bytes("MOCK:GOTO:F7:invalid\n");
+    }
+    char message[96];
+    const int written = std::snprintf(
+        message, sizeof(message), "MOCK:GOTO:F7:%u,%lu,%lu\n",
+        static_cast<unsigned>((static_cast<unsigned>(payload[0]) << 8U) |
+                              static_cast<unsigned>(payload[1])),
+        static_cast<unsigned long>((static_cast<std::uint32_t>(payload[2]) << 24U) |
+                                   (static_cast<std::uint32_t>(payload[3]) << 16U) |
+                                   (static_cast<std::uint32_t>(payload[4]) << 8U) |
+                                   static_cast<std::uint32_t>(payload[5])),
+        static_cast<unsigned long>((static_cast<std::uint32_t>(payload[6]) << 24U) |
+                                   (static_cast<std::uint32_t>(payload[7]) << 16U) |
+                                   (static_cast<std::uint32_t>(payload[8]) << 8U) |
+                                   static_cast<std::uint32_t>(payload[9])));
+    if (written <= 0 || static_cast<std::size_t>(written) >= sizeof(message)) {
+        return bytes("MOCK:GOTO:F7:invalid\n");
+    }
+    return bytes(std::string_view(message, static_cast<std::size_t>(written)));
 }
 
 }  // namespace
@@ -112,6 +151,11 @@ void MockControllerChannelAdapter::handle_frame(
         queue_response({firmware::core::protocol::diagnostic_data,
                         bytes(diagnostic_)});
     } else if (decoded.type == firmware::core::protocol::general_command &&
+               payload == "model") {
+        // The real controller reports this as an unsolicited console line.
+        queue_response({firmware::core::protocol::console_message,
+                        bytes(mock_model)});
+    } else if (decoded.type == firmware::core::protocol::general_command &&
                (payload.starts_with(transfer_command_prefix) ||
                 payload.starts_with(transfer_error_command_prefix) ||
                 payload.starts_with(transfer_timeout_command_prefix) ||
@@ -150,14 +194,51 @@ void MockControllerChannelAdapter::handle_frame(
     } else if (decoded.type == firmware::core::protocol::general_command &&
                payload.starts_with(controller_command_prefix)) {
         const std::string_view command = payload.substr(controller_command_prefix.size());
-        if (command == "sn-get" || command == "clearftm" || command == "M951" ||
-            command == "M952") {
+        if (command.starts_with(goto_command_prefix)) {
+            const std::string_view arguments = command.substr(goto_command_prefix.size());
+            const std::size_t separator = arguments.find(' ');
+            std::uint32_t identifier = 0U;
+            std::uint32_t target = 0U;
+            if (separator != std::string_view::npos &&
+                parse_decimal(arguments.substr(0U, separator), identifier) &&
+                parse_decimal(arguments.substr(separator + 1U), target) &&
+                identifier <= 0xFFFFU) {
+                queue_response({firmware::core::protocol::general_command,
+                                bytes(command)});
+                queue_response({
+                    firmware::core::protocol::family_packet(
+                        firmware::core::protocol::play_family,
+                        firmware::core::protocol::play_goto),
+                    {static_cast<std::uint8_t>(identifier >> 8U),
+                     static_cast<std::uint8_t>(identifier),
+                     static_cast<std::uint8_t>(target >> 24U),
+                     static_cast<std::uint8_t>(target >> 16U),
+                     static_cast<std::uint8_t>(target >> 8U),
+                     static_cast<std::uint8_t>(target)}});
+            }
+        } else if (command == cancel_play_command) {
+            queue_response({firmware::core::protocol::general_command,
+                            bytes(command)});
+            queue_response({
+                firmware::core::protocol::family_packet(
+                    firmware::core::protocol::play_family,
+                    firmware::core::protocol::transfer_complete),
+                {}});
+        } else if (command == "sn-get" || command == "clearftm" || command == "M951" ||
+                   command == "M952") {
             pending_command_name_ = std::string(command);
             diagnostic_ = std::string("{MOCK:1|UART:FRAGMENTED|CTRL:SIMULATED|CMD:") +
                           pending_command_name_ + ":RUNNING}\n";
             queue_response({firmware::core::protocol::general_command,
                             bytes(command)});
         }
+    } else if ((decoded.type & firmware::core::protocol::family_mask) ==
+                   firmware::core::protocol::play_family &&
+               (decoded.type & firmware::core::protocol::operation_mask) ==
+                   firmware::core::protocol::play_progress) {
+        // Keep the mock LPC path observable without exposing a production API.
+        queue_response({firmware::core::protocol::console_message,
+                        goto_progress_message(decoded.payload)});
     } else if ((decoded.type == firmware::core::protocol::text_response ||
                 decoded.type == firmware::core::protocol::general_command) &&
                !pending_command_name_.empty()) {
