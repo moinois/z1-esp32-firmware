@@ -45,6 +45,21 @@ bool whitespace(char value) {
            value == '\f' || value == '\v';
 }
 
+char lower_ascii(char value) {
+    return value >= 'A' && value <= 'Z'
+               ? static_cast<char>(value - 'A' + 'a')
+               : value;
+}
+
+bool equal_ascii_case_insensitive(std::string_view left,
+                                  std::string_view right) {
+    if (left.size() != right.size()) return false;
+    for (std::size_t index = 0U; index < left.size(); ++index) {
+        if (lower_ascii(left[index]) != lower_ascii(right[index])) return false;
+    }
+    return true;
+}
+
 struct DecimalResult {
     bool has_digits = false;
     std::int32_t value = 0;
@@ -111,7 +126,8 @@ std::optional<std::int32_t> parsed_setting(
 
 std::optional<std::string_view> camera_value_token_from_chunk(
     std::string_view chunk, std::string_view key) {
-    if (chunk.size() < key.size() || chunk.substr(0U, key.size()) != key) {
+    if (chunk.size() < key.size() ||
+        !equal_ascii_case_insensitive(chunk.substr(0U, key.size()), key)) {
         return std::nullopt;
     }
     chunk.remove_prefix(key.size());

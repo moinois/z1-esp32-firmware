@@ -121,6 +121,15 @@ TEST_CASE(cam_001_chunk_token_requires_exact_key_and_nonempty_value) {
                std::string_view("12ignored"));
 }
 
+TEST_CASE(cam_001_chunk_token_accepts_canonical_uppercase_config_keys) {
+    using firmware::application::camera_value_token_from_chunk;
+
+    REQUIRE_EQ(*camera_value_token_from_chunk(
+                   "*MAINBOARD.VIDEO_STREAM_FRAMESIZE=13\n",
+                   "*mainboard.video_stream_framesize"),
+               std::string_view("13"));
+}
+
 TEST_CASE(cam_002_all_frame_size_numbers_map_to_exact_dimensions) {
     constexpr FrameDimensions expected[] = {
         {160U, 120U}, {128U, 128U}, {176U, 144U}, {240U, 176U},

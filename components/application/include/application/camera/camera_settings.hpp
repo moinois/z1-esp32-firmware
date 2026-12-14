@@ -78,7 +78,8 @@ private:
     bool loaded_ = false;
 };
 
-/// Extracts one non-whitespace value token from an exact camera input chunk.
+/// Extracts one non-whitespace value token from a camera input chunk.
+/// Key comparison follows the configuration store's ASCII case-insensitive rule.
 std::optional<std::string_view> camera_value_token_from_chunk(
     std::string_view chunk, std::string_view key);
 
