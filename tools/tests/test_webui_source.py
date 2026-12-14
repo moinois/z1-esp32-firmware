@@ -67,21 +67,30 @@ class WebUiSourceTests(unittest.TestCase):
         )
         self.assertIn("selectTab", self.javascript)
 
-    def test_diagnostics_tab_uses_two_mcu_tables_and_low_cost_api_polling(self) -> None:
+    def test_diagnostics_tab_uses_two_user_facing_tables_and_live_status(self) -> None:
         self.assertRegex(
             self.html, r'id="diagnostics-tab"[^>]*>Diagnostics</button>'
         )
-        self.assertIn("Communication CORE 0", self.html)
-        self.assertIn("Communication CORE 1", self.html)
-        self.assertIn("Motion CORE", self.html)
+        self.assertIn("<h3>Communication</h3>", self.html)
+        self.assertIn("<h3>Motion</h3>", self.html)
+        self.assertIn("Core 0", self.html)
+        self.assertIn("Core 1", self.html)
+        self.assertIn("<th scope=\"row\">Core</th>", self.html)
         self.assertIn("Motion Queue", self.html)
+        self.assertIn("Not Implemented", self.html)
+        self.assertNotIn("Communication CORE", self.html)
+        self.assertNotIn("ESP32-S3", self.html)
+        self.assertNotIn("MOTION MCU", self.html)
         self.assertIn("diagnostics-grid", self.html)
         self.assertIn("diagnostics: '/api/diagnostics'", self.javascript)
         self.assertIn("async function loadDiagnostics()", self.javascript)
         self.assertIn("diagnosticsTab.getAttribute('aria-selected') !== 'true'", self.javascript)
         self.assertIn("window.setInterval(loadDiagnostics, 1000)", self.javascript)
         self.assertIn("communication_core_0_busy_percent", self.javascript)
-        self.assertIn("motion_unavailable_reason", self.javascript)
+        self.assertIn("'Online'", self.javascript)
+        self.assertIn("'Offline'", self.javascript)
+        self.assertIn("${Math.max(0, Math.round(numericStatusAge))} ms", self.javascript)
+        self.assertNotIn("motion_unavailable_reason", self.javascript)
         self.assertIn(".diagnostics-grid", self.css)
         self.assertIn(".diagnostics-table", self.css)
 

@@ -870,8 +870,8 @@ async function loadMachineStatus() {
 }
 
 /** Formats one optional diagnostic value without implying a measurement. */
-function diagnosticValue(value, suffix = '') {
-  return value === null || value === undefined ? 'Not available' : `${value}${suffix}`;
+function diagnosticValue(value, suffix = '', missing = 'Not available') {
+  return value === null || value === undefined ? missing : `${value}${suffix}`;
 }
 
 /** Formats a bounded byte count for the human-facing diagnostics table. */
@@ -900,24 +900,26 @@ function renderDiagnostics(payload) {
   setText('diagnostic-communication-window', diagnosticValue(payload?.communication_sample_window_ms, ' ms'));
   setText('diagnostic-motion-core', payload?.motion_core_available
     ? diagnosticValue(payload.motion_core_busy_percent, '%')
-    : 'Not available');
+    : 'Not Implemented');
   const pending = payload?.motion_queue_pending;
   const capacity = payload?.motion_queue_capacity;
   setText('diagnostic-motion-queue', pending === null || pending === undefined || capacity === null || capacity === undefined
     ? 'Not available'
     : `${pending} / ${capacity}`);
   const statusAge = payload?.motion_status_age_ms;
-  setText('diagnostic-motion-status-age', statusAge === null || statusAge === undefined
-    ? 'Not available'
-    : `${(Number(statusAge) / 1000).toFixed(1)} s`);
-  setText('diagnostic-motion-uart-overflows', diagnosticValue(payload?.motion_uart_overflows));
-  setText('diagnostic-motion-slowticker-last', diagnosticValue(payload?.motion_slowticker_last_us, ' µs'));
-  setText('diagnostic-motion-slowticker-max', diagnosticValue(payload?.motion_slowticker_max_us, ' µs'));
-  document.querySelector('#diagnostic-motion-note').textContent = payload?.motion_unavailable_reason
-    || 'Motion-core load is not inferred from ordinary status frames.';
+  const numericStatusAge = Number(statusAge);
+  setText('diagnostic-motion-status-age', Number.isFinite(numericStatusAge)
+    ? `${Math.max(0, Math.round(numericStatusAge))} ms`
+    : 'Not available');
+  setText('diagnostic-motion-uart-overflows', diagnosticValue(
+    payload?.motion_uart_overflows, '', 'Not Implemented'));
+  setText('diagnostic-motion-slowticker-last', diagnosticValue(
+    payload?.motion_slowticker_last_us, ' µs', 'Not Implemented'));
+  setText('diagnostic-motion-slowticker-max', diagnosticValue(
+    payload?.motion_slowticker_max_us, ' µs', 'Not Implemented'));
   document.querySelector('#diagnostics-status').textContent = payload
-    ? 'Updated just now'
-    : 'Diagnostics unavailable';
+    ? 'Online'
+    : 'Offline';
 }
 
 /** Polls diagnostics only while the Diagnostics tab is visible. */
