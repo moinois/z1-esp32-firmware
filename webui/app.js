@@ -14,7 +14,6 @@ const advancedMode = document.querySelector('#advanced-mode');
 const webUiVersionElement = document.querySelector('#webui-version');
 const machineModelElement = document.querySelector('#machine-model');
 const videoTab = document.querySelector('#video-tab');
-const videoAttachButton = document.querySelector('#video-attach');
 const videoFullscreenButton = document.querySelector('#video-fullscreen');
 const videoStage = document.querySelector('#video-stage');
 const videoPlaceholder = document.querySelector('#video-placeholder');
@@ -92,7 +91,6 @@ let selectedCoordinateMode = 'MCS';
 let latestMachineStatus = null;
 let videoSocket = null;
 let videoObjectUrl = null;
-let videoAttached = false;
 let videoHasFrame = false;
 
 /** Restores one opaque per-tab identity used only to label Web console events. */
@@ -135,10 +133,16 @@ async function loadWebUiVersion() {
 /** Keeps the compact header summary synchronized with device and machine data. */
 function renderDeviceStatus() {
   const details = [...deviceIdentityDetails];
-  const host = deviceHostName || 'unknown';
+  // Browsers expose the hostname used for this request, but do not expose a
+  // general reverse-DNS API. Preserve aliases such as cnc.away when present,
+  // and fall back to the configured machine name when the page used an IP.
+  const browserHost = window.location.hostname?.trim() || '';
+  const browserUsesName = browserHost !== '' &&
+    !/^\d{1,3}(?:\.\d{1,3}){3}$/.test(browserHost) && !browserHost.includes(':');
+  const host = browserUsesName ? browserHost : (deviceHostName || 'unknown');
   const address = deviceIpAddress || 'IP unavailable';
-  details.push(`Host name: ${host} (${address})`);
   if (motionFirmwareVersion) details.push(`Motion firmware ${motionFirmwareVersion}`);
+  details.push(`Host name: ${host} (${address})`);
   if (currentMachineState) details.push(currentMachineState);
   document.querySelector('#device-status').textContent = details.length
     ? details.join(' · ')
@@ -153,11 +157,6 @@ function videoWebSocketUrl() {
 
 /** Synchronizes the live-video controls with the current WebSocket state. */
 function updateVideoControls() {
-  const connecting = videoSocket?.readyState === WebSocket.CONNECTING;
-  videoAttachButton.textContent = connecting || videoAttached ? 'Detach' : 'Attach';
-  // Keep the action enabled while connecting so the user can cancel a slow
-  // camera connection without waiting for the handshake to finish.
-  videoAttachButton.disabled = false;
   videoFullscreenButton.disabled = !videoHasFrame;
   videoFrame.hidden = !videoHasFrame;
   videoPlaceholder.hidden = videoHasFrame;
@@ -167,7 +166,6 @@ function updateVideoControls() {
 function detachVideoStream(message = 'Camera detached') {
   const socket = videoSocket;
   videoSocket = null;
-  videoAttached = false;
   if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
     if (socket.readyState === WebSocket.OPEN) socket.send('stop_stream');
     socket.close();
@@ -193,7 +191,6 @@ function attachVideoStream() {
   socket.addEventListener('open', () => {
     if (videoSocket !== socket) return;
     socket.send('start_stream');
-    videoAttached = true;
     videoStatus.textContent = 'Camera attached';
     updateVideoControls();
   });
@@ -218,7 +215,6 @@ function attachVideoStream() {
   socket.addEventListener('close', () => {
     if (videoSocket !== socket) return;
     videoSocket = null;
-    videoAttached = false;
     videoStatus.textContent = 'Camera detached';
     updateVideoControls();
   });
@@ -245,6 +241,7 @@ function selectTab(selected) {
     tab.tabIndex = active ? 0 : -1;
     document.querySelector(`#${tab.getAttribute('aria-controls')}`).hidden = !active;
   }
+  if (selected === videoTab) attachVideoStream();
 }
 
 tabs.forEach((tab, index) => {
@@ -259,13 +256,6 @@ tabs.forEach((tab, index) => {
   });
 });
 
-videoAttachButton.addEventListener('click', () => {
-  if (videoSocket !== null) {
-    detachVideoStream();
-  } else {
-    attachVideoStream();
-  }
-});
 videoFullscreenButton.addEventListener('click', () => {
   toggleVideoFullscreen().catch(() => {
     videoStatus.textContent = 'Fullscreen is not available in this browser';

@@ -63,8 +63,8 @@ class WebUiSourceTests(unittest.TestCase):
         )
         self.assertIn("selectTab", self.javascript)
 
-    def test_video_tab_uses_attached_camera_websocket_and_fullscreen(self) -> None:
-        self.assertTrue(self.document.with_attribute("id", "video-attach"))
+    def test_video_tab_attaches_on_selection_and_supports_fullscreen(self) -> None:
+        self.assertFalse(self.document.with_attribute("id", "video-attach"))
         fullscreen = self.document.with_attribute("id", "video-fullscreen")[0]
         self.assertIn("disabled", fullscreen)
         self.assertTrue(self.document.with_attribute("id", "video-frame"))
@@ -72,11 +72,14 @@ class WebUiSourceTests(unittest.TestCase):
         self.assertIn("stop_stream", self.javascript)
         self.assertIn(":82/ws_video", self.javascript)
         self.assertIn("videoTab.getAttribute('aria-selected') !== 'true'", self.javascript)
+        self.assertIn("if (selected === videoTab) attachVideoStream();", self.javascript)
+        self.assertIn("The live camera attaches automatically", self.html)
         self.assertIn("detachVideoStream('Camera detached when leaving the Video tab')", self.javascript)
         self.assertIn("requestFullscreen()", self.javascript)
         self.assertIn("document.exitFullscreen()", self.javascript)
         self.assertIn("fullscreenchange", self.javascript)
         self.assertIn("video-stage.is-fullscreen", self.css)
+        self.assertIn(".video-frame[hidden]", self.css)
 
     def test_control_panel_has_bounded_jog_state_and_emergency_controls(self) -> None:
         jog_buttons = [
@@ -205,6 +208,7 @@ class WebUiSourceTests(unittest.TestCase):
         self.assertIn("Communication firmware ${firmware.version}", self.javascript)
         self.assertIn("Motion firmware ${motionFirmwareVersion}", self.javascript)
         self.assertIn("Host name: ${host} (${address})", self.javascript)
+        self.assertIn("window.location.hostname", self.javascript)
         self.assertIn("machine.motion_firmware_version", self.javascript)
         self.assertIn(
             "{action: 'identify', session_id: currentWebConsoleSession}",
