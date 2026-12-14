@@ -458,15 +458,36 @@ function synchronizeFrameDuration() {
 function replaceValueControl(item, definition, currentValue) {
   const container = item.querySelector('.value-control');
   const shown = presentationFor(definition);
+  const isBoolean = definition?.type === 'boolean';
   const control = document.createElement(
-    definition?.type === 'boolean' ? 'input' : definition?.options ? 'select' : 'input',
+    isBoolean ? 'input' : definition?.options ? 'select' : 'input',
   );
   control.className = 'value';
   control.required = definition?.type !== 'boolean';
   control.setAttribute('aria-label', `Value for ${definition?.label || item.querySelector('.key').value || 'setting'}`);
 
-  if (definition?.type === 'boolean') {
+  let renderedControl = control;
+  if (isBoolean) {
     control.type = 'checkbox';
+    control.classList.add('boolean-toggle-input');
+    const toggle = document.createElement('label');
+    toggle.className = 'boolean-toggle';
+    const surface = document.createElement('span');
+    surface.className = 'boolean-toggle-surface';
+    surface.setAttribute('aria-hidden', 'true');
+    const off = document.createElement('span');
+    off.className = 'boolean-toggle-state boolean-toggle-off';
+    off.textContent = 'OFF';
+    off.setAttribute('aria-hidden', 'true');
+    const on = document.createElement('span');
+    on.className = 'boolean-toggle-state boolean-toggle-on';
+    on.textContent = 'ON';
+    on.setAttribute('aria-hidden', 'true');
+    const knob = document.createElement('span');
+    knob.className = 'boolean-toggle-knob';
+    knob.setAttribute('aria-hidden', 'true');
+    toggle.append(control, surface, off, on, knob);
+    renderedControl = toggle;
   } else if (definition?.options) {
     const known = definition.options.some(option => String(option.value) === currentValue);
     if (!known) {
@@ -491,7 +512,7 @@ function replaceValueControl(item, definition, currentValue) {
     if (shown?.max !== undefined) control.max = String(shown.max);
   }
 
-  container.replaceChildren(control);
+  container.replaceChildren(renderedControl);
   if (shown?.suggestions?.length && control instanceof HTMLInputElement) {
     const list = document.createElement('datalist');
     list.id = `setting-suggestions-${++suggestionSequence}`;
