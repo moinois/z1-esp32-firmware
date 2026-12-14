@@ -65,14 +65,25 @@ class WebUiSourceTests(unittest.TestCase):
         self.assertRegex(
             self.html, r'id="updates-tab"[^>]*>Maintenance</button>'
         )
+        tab_ids = [
+            'id="control-tab"',
+            'id="video-tab"',
+            'id="settings-tab"',
+            'id="diagnostics-tab"',
+            'id="updates-tab"',
+        ]
+        self.assertEqual(
+            [self.html.index(tab_id) for tab_id in tab_ids],
+            sorted(self.html.index(tab_id) for tab_id in tab_ids),
+        )
         self.assertIn("selectTab", self.javascript)
 
     def test_diagnostics_tab_uses_two_user_facing_tables_and_live_status(self) -> None:
         self.assertRegex(
             self.html, r'id="diagnostics-tab"[^>]*>Diagnostics</button>'
         )
-        self.assertIn("<h3>Communication</h3>", self.html)
-        self.assertIn("<h3>Motion</h3>", self.html)
+        self.assertIn("<h3>Communication MCU</h3>", self.html)
+        self.assertIn("<h3>Motion MCU</h3>", self.html)
         self.assertIn("Core 0", self.html)
         self.assertIn("Core 1", self.html)
         self.assertIn("<th scope=\"row\">Core</th>", self.html)
