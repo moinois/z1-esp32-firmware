@@ -1959,3 +1959,20 @@ so no staged LPC update reset was involved. The temporary
 `/sd/uart-trace.enable` sentinel was removed after the observation. This is
 target-runtime and physical-machine recovery evidence; no motion command was
 issued by this validation.
+
+## Physical streamed-play goto trace (2026-12-14)
+
+After the physical Z1 had been homed, a 3,000-line comment-only file was
+started and suspended. The Community LPC then issued `0xf6` for `goto 2` and
+the ESP32 completed the production streamed-play scan. The opt-in raw UART
+trace recorded LPC RX `e97700000002` and ESP TX
+`e9770000000200000054`: identifier `0xe977`, target logical line `2`, and
+`0x54` (84) accumulated scan bytes. The host resumed and aborted the
+movement-free fixture, then removed the trace sentinel and temporary file.
+
+The focused evidence artifact is
+`build/hil/z1-play-goto-physical-706a099.json`. A preceding attempt exposed
+that a literal backslash-n fixture is one long line; it was discarded and the
+successful run used actual LF delimiters. The required homing cycle was the
+only machine movement, and the Shelly outlet was power-cycled for cleanup and
+left off afterward.
