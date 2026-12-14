@@ -337,7 +337,10 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: spiffs-v${{ inputs.version }}${{ !inputs.publish_release && '-dry-run' || '' }}
-          path: build/spiffs.bin
+          path: |
+            build/spiffs.bin
+            build/install_spiffs.py
+            build/partition_table/partition-table.bin
           if-no-files-found: error
           retention-days: 30
 

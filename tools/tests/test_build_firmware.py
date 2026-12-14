@@ -14,6 +14,7 @@ from tools.build_firmware import (
     load_camera_profiles,
     release_package_command,
     select_webui_source,
+    write_spiffs_installer,
     write_build_selection,
 )
 from tools.firmware_version import FirmwareVersion
@@ -286,6 +287,21 @@ class BuildFirmwareTests(unittest.TestCase):
 
             with self.assertRaisesRegex(ValueError, "inside the build directory"):
                 application_binary(build)
+
+    def test_build_generates_the_spi_flash_installer_beside_the_image(self) -> None:
+        root = Path(__file__).resolve().parents[2]
+        with tempfile.TemporaryDirectory() as directory:
+            build = Path(directory) / "build"
+            build.mkdir()
+
+            generated = write_spiffs_installer(root, build)
+
+            self.assertEqual(generated, build / "install_spiffs.py")
+            self.assertTrue(generated.stat().st_mode & 0o100)
+            self.assertEqual(
+                generated.read_text(encoding="utf-8"),
+                (root / "tools/install_spiffs.py").read_text(encoding="utf-8"),
+            )
 
 
 if __name__ == "__main__":

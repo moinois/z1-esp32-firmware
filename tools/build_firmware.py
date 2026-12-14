@@ -68,6 +68,18 @@ def display_path(path: Path, root: Path) -> Path:
         return path
 
 
+def write_spiffs_installer(root: Path, build_directory: Path) -> Path:
+    """Copies the safe SPIFFS installer beside every successful build image."""
+
+    source = root / "tools" / "install_spiffs.py"
+    target = build_directory / "install_spiffs.py"
+    if not source.is_file():
+        raise ValueError(f"SPIFFS installer source does not exist: {source}")
+    shutil.copyfile(source, target)
+    target.chmod(target.stat().st_mode | 0o100)
+    return target
+
+
 def discover_mock_adapters(kconfig_path: Path) -> dict[str, str]:
     """Returns CLI names and Kconfig symbols for every specific mock adapter."""
 
@@ -391,10 +403,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     if build_result.returncode != 0:
         return build_result.returncode
 
+    build_directory = config.parent
+    try:
+        spiffs_image = build_directory / "spiffs.bin"
+        partition_binary = build_directory / "partition_table/partition-table.bin"
+        if not spiffs_image.is_file():
+            raise ValueError(f"SPIFFS image was not generated: {spiffs_image}")
+        if not partition_binary.is_file():
+            raise ValueError(f"partition table was not generated: {partition_binary}")
+        installer_path = write_spiffs_installer(root, build_directory)
+    except (OSError, ValueError) as error:
+        print(f"could not generate SPIFFS installer: {error}", file=sys.stderr)
+        return 1
+    print(f"Generated SPIFFS installer: {display_path(installer_path, root)}")
+
     if not args.release:
         return 0
 
-    build_directory = config.parent
     package_path = build_directory / "firmware.bin"
     try:
         firmware_path = application_binary(build_directory)

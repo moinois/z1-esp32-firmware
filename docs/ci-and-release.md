@@ -25,8 +25,10 @@ runner module or on pip network access.
 * **ESP-IDF firmware build** runs in `espressif/idf:v5.4.1` and builds both
   the live profile (`--live`) and the all-mock development profile
   (`--mock-all`). Each job uploads `project_description.json`,
-  `hardware-selection.json`, and a separate `spiffs.bin` artifact as 14-day
-  artifacts. The SPIFFS artifact is named `spiffs-<profile>-<sha>`.
+  `hardware-selection.json`, and a separate SPIFFS artifact containing
+  `spiffs.bin`, the generated `install_spiffs.py`, and the matching partition
+  table as 14-day artifacts. The SPIFFS artifact is named
+  `spiffs-<profile>-<sha>`.
 
 The workflow is intentionally validation-only: it does not flash hardware,
 publish a release, or push branches. Re-run it from the Actions page with
@@ -115,9 +117,11 @@ the percentage is therefore not edited manually.
 The release workflow's separate SPIFFS artifact is named
 `spiffs-vVERSION` (or `spiffs-vVERSION-dry-run` before publication). The same
 `spiffs.bin` is included in the verified firmware artifact and attached to a
-published release. It is the image for the selected release partition table;
-the USB-only installation procedure and the development-table offset are
-documented in the root README.
+published release. The separate artifact also contains the generated
+`install_spiffs.py` and partition table. The installer validates the target
+table and image size, backs up the existing SPIFFS before any erase, and
+verifies the readback. The USB-only installation procedure is documented in
+the root README; it is normally needed only for the initial Web UI install.
 
 Release builds are live-only and use the repository `webui` tree. The local
 `--alt_webui` option is deliberately not used by CI because `webui-alt` is an

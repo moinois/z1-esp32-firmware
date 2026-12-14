@@ -93,6 +93,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: spiffs-${{ matrix.profile }}-${{ github.sha }}
-          path: ${{ matrix.build_dir }}/spiffs.bin
+          path: |
+            ${{ matrix.build_dir }}/spiffs.bin
+            ${{ matrix.build_dir }}/install_spiffs.py
+            ${{ matrix.build_dir }}/partition_table/partition-table.bin
           if-no-files-found: error
           retention-days: 14
