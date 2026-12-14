@@ -1976,3 +1976,39 @@ that a literal backslash-n fixture is one long line; it was discarded and the
 successful run used actual LF delimiters. The required homing cycle was the
 only machine movement, and the Shelly outlet was power-cycled for cleanup and
 left off afterward.
+
+## Remaining direct-fixture validation (2026-12-14)
+
+The focused physical run passed the direct Web UI asset, controller-model, and
+reversible configuration API checks. Browser visual/accessibility evidence and
+full action-row behavior remain open under `PROJ-WEBUI-001`.
+
+The three remaining update-diagnostic fixtures were exercised without writing
+an application image. A valid aggregate header with a one-byte invalid ESP
+image produced the complete DIAG-030 header record. An oversized structurally
+valid image failed `esp_ota_begin` with `0x104`, persisted phase 3, and after a
+controlled Shelly power cycle produced the DIAG-031 `OTA-NVS (phase=3)` record.
+An absent aggregate produced the DIAG-042 FAT-stat and open-failure records.
+The recovery aggregate and persisted phase were cleared with a non-flashing
+invalid aggregate afterward.
+
+RUN-031 was exercised by clearing `first_boot`, observing `sys-time` as null,
+setting the clock, observing the first-boot value return, and confirming that
+a later successful time command did not update it. The prior observable minute
+and wall-clock value were restored. The exact underlying seconds are not
+exposed by the public `sys-time` response, so the evidence is limited to the
+normative observable minute representation.
+
+The physical REC-021--REC-024 adapter fixture was intentionally not run. The
+production SD already contains user AVI files, and crossing the 65-percent
+threshold would require multi-gigabyte writes while allowing the retention
+worker to delete the oldest files. The safe mock-HIL retention evidence remains
+the conformance boundary until a disposable card or equivalent fixture exists.
+
+The focused report is
+`build/hil/z1-six-direct-physical-20261214.json`; it contains five PASS entries,
+one safety SKIP, and zero FAIL entries. During fixture preparation the existing
+393,211-byte `/sd/serial.log` was replaced by a diagnostic sentinel; its exact
+original contents were not recoverable after the transfer session failed. The
+file now contains the new diagnostic capture and remains explicitly identified
+as altered test state.

@@ -16,8 +16,8 @@ endurance characterization are classified separately in
 
 | Actionability | Rows |
 |---|---:|
-| Existing physical evidence with a firmware-relevant residual | 2 |
-| No qualifying physical evidence yet | 6 |
+| Existing physical evidence with a firmware-relevant residual | 3 |
+| No qualifying physical evidence yet | 1 |
 
 ## Current Z1 and ordinary host interaction
 
@@ -26,11 +26,7 @@ interfaces. Mutating tests must retain their existing safety and restoration
 gates.
 
 - [PROJ-WEBUI-001 configuration web interface](physical-verification-evidence.md#phys-148)
-- [DIAG-030 aggregate header diagnostics](physical-verification-evidence.md#phys-131)
-- [DIAG-031 persisted update recovery diagnostics](physical-verification-evidence.md#phys-132)
-- [DIAG-042 missing aggregate diagnostics](physical-verification-evidence.md#phys-141)
 - [REC-021--REC-024 filesystem adapter](physical-verification-evidence.md#phys-169)
-- [RUN-031 wall-clock first-boot bridge](physical-verification-evidence.md#phys-179)
 
 ## Ordinary external radio or network observation
 
