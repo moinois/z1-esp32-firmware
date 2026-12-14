@@ -438,6 +438,9 @@ class WebUiSourceTests(unittest.TestCase):
         self.assertIn("invalidControl.reportValidity()", self.javascript)
         self.assertIn("result?.ok !== true", self.javascript)
         self.assertIn("No changes to save", self.javascript)
+        self.assertIn("save.disabled = false", self.javascript)
+        self.assertIn("save.addEventListener('click'", self.javascript)
+        self.assertIn("save.setAttribute('aria-disabled'", self.javascript)
 
     def test_raw_editor_requires_explicit_validated_whole_file_save(self) -> None:
         self.assertTrue(self.document.with_attribute("id", "raw-editor"))

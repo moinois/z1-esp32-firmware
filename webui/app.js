@@ -407,7 +407,11 @@ function updateState() {
     return dirty;
   });
   const existing = rows.filter(item => item.dataset.isNew !== 'true').length;
-  save.disabled = changed.length === 0;
+  // Keep the action reachable even if a browser misses an input/change event.
+  // saveTableChanges() recomputes the dirty rows at click time and reports when
+  // there is nothing to persist.
+  save.disabled = false;
+  save.setAttribute('aria-disabled', String(changed.length === 0));
   empty.hidden = rows.length !== 0;
   const duplicateText = duplicateCount
     ? ` · ${duplicateCount} duplicate entr${duplicateCount === 1 ? 'y' : 'ies'} collapsed; latest values shown`
@@ -1350,6 +1354,10 @@ document.querySelector('#add-setting').addEventListener('click', () => {
 settingsForm.addEventListener('submit', async event => {
   event.preventDefault();
   await saveTableChanges();
+});
+save.addEventListener('click', event => {
+  event.preventDefault();
+  void saveTableChanges();
 });
 rawSave.addEventListener('click', () => saveRawChanges());
 rawEditor.addEventListener('input', updateState);
