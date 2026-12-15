@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Release version in SemVer format, without a leading v
+        description: Release version (for example 0.1.13c-beta.1), without a leading v
         required: true
         type: string
       source_ref:
@@ -70,34 +70,14 @@ jobs:
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Validate release version
+        id: version
         shell: bash
         env:
           VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-
-          python3 - <<'PY'
-          import os
-          import re
-          import sys
-
-          version = os.environ["VERSION"]
-          semver = re.compile(
-              r"^(0|[1-9][0-9]*)\."
-              r"(0|[1-9][0-9]*)\."
-              r"(0|[1-9][0-9]*)"
-              r"(?:-((?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
-              r"(?:\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?"
-              r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$"
-          )
-          if not semver.fullmatch(version):
-              print(
-                  "::error::Version must be valid SemVer without a leading v "
-                  "(for example 1.2.3 or 1.2.3-rc.1)",
-                  file=sys.stderr,
-              )
-              raise SystemExit(1)
-          PY
+          encoded_version="$(python3 -m tools.release_version "$VERSION" --format encoded)"
+          echo "encoded=$encoded_version" >> "$GITHUB_OUTPUT"
 
       - name: Verify that the release tag is available
         shell: bash
@@ -110,23 +90,6 @@ jobs:
             echo "::error::Tag $RELEASE_TAG already exists"
             exit 1
           fi
-
-      - name: Verify configured firmware version
-        id: version
-        shell: bash
-        env:
-          VERSION: ${{ inputs.version }}
-        run: |
-          set -euo pipefail
-
-          VERSION_CORE="${VERSION%%[-+]*}"
-          CONFIGURED_VERSION="$(python3 tools/firmware_version.py --format numeric)"
-          if [[ "$VERSION_CORE" != "$CONFIGURED_VERSION" ]]; then
-            echo "::error::Release version $VERSION_CORE does not match configured firmware version $CONFIGURED_VERSION"
-            exit 1
-          fi
-
-          echo "encoded=$(python3 tools/firmware_version.py --format encoded)" >> "$GITHUB_OUTPUT"
 
       - name: Determine GitHub release classification
         id: policy

@@ -95,8 +95,10 @@ all mocks are disabled.
 and revision bytes generate both the human-readable mainboard identity and the
 unsigned 32-bit value stored in the aggregate update package. The configured
 `VERSION_COMMUNITY=true` appends `c` to the controller command and
-`/api/firmware/info` responses. `--strict-version` omits that marker for an
-exact legacy-specification build; `--community-version` is the corresponding
+`/api/firmware/info` responses. Release tags use the same marker immediately
+after the numeric core, such as `0.1.13c-beta.1`; the marker is not encoded in
+the aggregate package's numeric field. `--strict-version` omits that marker for
+an exact legacy-specification build; `--community-version` is the corresponding
 explicit override when the configuration is false. The effective selection,
 reported identity, and encoded value are recorded in
 `hardware-selection.json`. For example:

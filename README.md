@@ -297,13 +297,16 @@ automatically. See [`tools/README.md`](tools/README.md) for
 version metadata and alternate paths.
 
 Repository releases are created from the **Create firmware release** workflow
-in GitHub Actions. Enter a SemVer version without the leading `v`, select the
-source ref, and leave **Create the tag and GitHub Release** unchecked for the
-first run. That dry run builds, tests, checksum-verifies, and uploads the same
-workflow artifacts without creating a GitHub tag or Release. Select the publish
-checkbox only after those artifacts have been inspected. Stable versions from
-refs other than `main` are published as prereleases unless the explicit
-stable-release override is selected.
+in GitHub Actions. Enter a SemVer-compatible version without the leading `v`,
+select the source ref, and leave **Create the tag and GitHub Release** unchecked
+for the first run. Community builds append the lowercase `c` marker immediately
+after the numeric core, for example `0.1.13c-beta.1`; this marker is required
+when `VERSION_COMMUNITY=true` and is not part of the numeric firmware header.
+That dry run builds, tests, checksum-verifies, and uploads the same workflow
+artifacts without creating a GitHub tag or Release. Select the publish checkbox
+only after those artifacts have been inspected. Stable versions from refs other
+than `main` are published as prereleases unless the explicit stable-release
+override is selected.
 
 Select an approved LPC image with **controller payload**. The `none` choice
 leaves LPC untouched; a versioned choice downloads and checksum-verifies the

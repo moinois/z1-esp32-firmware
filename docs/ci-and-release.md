@@ -70,16 +70,19 @@ shell function, so the installation path does not need to be hard-coded.
 
 ## Published releases
 
-`.github/workflows/release-firmware.yml` is started manually with a SemVer
-version (without a leading `v`) and a source branch, tag, or commit. It follows
+`.github/workflows/release-firmware.yml` is started manually with a
+SemVer-compatible version (without a leading `v`) and a source branch, tag, or
+commit. Community releases use the lowercase `c` marker immediately after the
+numeric core, for example `0.1.13c-beta.1`; the marker is required when
+`VERSION_COMMUNITY=true` and is not encoded in the numeric firmware header. It follows
 the same staged release model as the Fusion plugin: release publication is
 disabled by default, the selected source is resolved to an immutable commit,
 and GitHub Release creation is the final step after all verification succeeds.
 
 The workflow validates that the version and prospective `vVERSION` tag are
-available. Its numeric version core must equal the three one-byte components
-in `firmware-version.conf`; prerelease identifiers and build metadata do not
-alter those configured firmware version bytes. The same configuration creates
+available. Its numeric version core and community marker must equal the
+configuration in `firmware-version.conf`; prerelease identifiers and build
+metadata do not alter those configured firmware version bytes. The same configuration creates
 the runtime identity and aggregate package metadata. The workflow then:
 
 1. checks out the validated source commit for every build and test job;
