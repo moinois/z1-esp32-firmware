@@ -807,6 +807,12 @@ esp_err_t diagnostics_handler(httpd_req_t* request) {
     const std::uint64_t now_milliseconds =
         static_cast<std::uint64_t>(esp_timer_get_time() / 1000LL);
     const std::uint64_t last_status = controller_last_status_milliseconds();
+    const auto latest_status = shared_controller_snapshots().latest_observed_status();
+    const auto controller_status = latest_status.has_value()
+        ? firmware::core::parse_controller_status(std::string_view(
+              reinterpret_cast<const char*>(latest_status->data()),
+              latest_status->size()))
+        : firmware::core::ControllerStatus{};
     cJSON* root = cJSON_CreateObject();
     if (root == nullptr ||
         cJSON_AddBoolToObject(root, "communication_core_0_available",
@@ -831,6 +837,16 @@ esp_err_t diagnostics_handler(httpd_req_t* request) {
                                 controller_output_queue_pending()) == nullptr ||
         cJSON_AddNumberToObject(root, "motion_queue_capacity",
                                 controller_output_queue_capacity()) == nullptr ||
+        (controller_status.spindle_temperature.has_value()
+             ? cJSON_AddNumberToObject(
+                   root, "spindle_temperature_c",
+                   *controller_status.spindle_temperature) == nullptr
+             : cJSON_AddNullToObject(root, "spindle_temperature_c") == nullptr) ||
+        (controller_status.power_temperature.has_value()
+             ? cJSON_AddNumberToObject(
+                   root, "power_temperature_c",
+                   *controller_status.power_temperature) == nullptr
+             : cJSON_AddNullToObject(root, "power_temperature_c") == nullptr) ||
         cJSON_AddNullToObject(root, "motion_uart_overflows") == nullptr ||
         cJSON_AddNullToObject(root, "motion_slowticker_last_us") == nullptr ||
         cJSON_AddNullToObject(root, "motion_slowticker_max_us") == nullptr ||

@@ -889,6 +889,13 @@ function formatDiagnosticBytes(value) {
   return `${Math.round(numeric / 1024)} KiB`;
 }
 
+/** Formats controller temperatures with the precision carried by status frames. */
+function formatDiagnosticTemperature(value) {
+  if (value === null || value === undefined) return 'Not available';
+  const numeric = Number(value);
+  return Number.isFinite(numeric) ? `${numeric.toFixed(1)} °C` : 'Not available';
+}
+
 /** Renders the low-cost communication and motion-board diagnostics snapshot. */
 function renderDiagnostics(payload) {
   const setText = (id, value) => { document.querySelector(`#${id}`).textContent = value; };
@@ -923,6 +930,10 @@ function renderDiagnostics(payload) {
     payload?.motion_slowticker_last_us, ' µs', 'Not Implemented'));
   setText('diagnostic-motion-slowticker-max', diagnosticValue(
     payload?.motion_slowticker_max_us, ' µs', 'Not Implemented'));
+  setText('diagnostic-power-temperature',
+    formatDiagnosticTemperature(payload?.power_temperature_c));
+  setText('diagnostic-spindle-temperature',
+    formatDiagnosticTemperature(payload?.spindle_temperature_c));
   document.querySelector('#diagnostics-status').textContent = payload
     ? 'Online'
     : 'Offline';

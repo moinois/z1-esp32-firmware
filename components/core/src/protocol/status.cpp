@@ -68,6 +68,22 @@ std::optional<std::array<double, 4U>> parse_position(
     return position;
 }
 
+std::optional<double> parse_csv_number(std::optional<std::string_view> text,
+                                       std::size_t index) {
+    if (!text.has_value()) return std::nullopt;
+    std::size_t begin = 0U;
+    for (std::size_t current = 0U; current <= index; ++current) {
+        const std::size_t end = text->find(',', begin);
+        const std::size_t length = end == std::string_view::npos
+                                       ? text->size() - begin
+                                       : end - begin;
+        if (current == index) return parse_number(text->substr(begin, length));
+        if (end == std::string_view::npos) return std::nullopt;
+        begin = end + 1U;
+    }
+    return std::nullopt;
+}
+
 std::optional<std::string> parse_coordinate_system(
     std::optional<std::string_view> text) {
     if (!text.has_value() || text->empty()) return std::nullopt;
@@ -100,6 +116,10 @@ ControllerStatus parse_controller_status(std::string_view status) {
     parsed.work_position = parse_position(status_field(frame, "WPos"));
     parsed.coordinate_system =
         parse_coordinate_system(status_field(frame, "G"));
+    // The controller's S field carries spindle and power temperatures after
+    // the four spindle-status values: S:rpm,target,override,chip_clear,M,P.
+    parsed.spindle_temperature = parse_csv_number(status_field(frame, "S"), 4U);
+    parsed.power_temperature = parse_csv_number(status_field(frame, "S"), 5U);
     return parsed;
 }
 

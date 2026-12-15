@@ -43,6 +43,20 @@ TEST_CASE(controller_status_extracts_work_position_and_g54) {
     REQUIRE_EQ(status.coordinate_system, std::optional<std::string>("G54"));
 }
 
+TEST_CASE(controller_status_extracts_spindle_and_power_temperatures) {
+    const auto status = firmware::core::parse_controller_status(
+        "<Idle|S:0.0,10000.0,100.0,0,29.9,23.3,0,0,0,0>");
+    REQUIRE_EQ(status.spindle_temperature, std::optional<double>(29.9));
+    REQUIRE_EQ(status.power_temperature, std::optional<double>(23.3));
+}
+
+TEST_CASE(controller_status_leaves_temperatures_unavailable_when_s_is_short) {
+    const auto status = firmware::core::parse_controller_status(
+        "<Idle|S:0.0,10000.0,100.0,0>");
+    REQUIRE(!status.spindle_temperature.has_value());
+    REQUIRE(!status.power_temperature.has_value());
+}
+
 TEST_CASE(controller_status_maps_extended_work_coordinate_systems) {
     REQUIRE_EQ(firmware::core::parse_controller_status("<Idle|G:5>")
                    .coordinate_system,

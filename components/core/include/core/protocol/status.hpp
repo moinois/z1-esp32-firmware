@@ -38,6 +38,8 @@ struct ControllerStatus {
     std::optional<std::array<double, 4U>> machine_position;
     std::optional<std::array<double, 4U>> work_position;
     std::optional<std::string> coordinate_system;
+    std::optional<double> spindle_temperature;
+    std::optional<double> power_temperature;
 };
 
 /** Extracts state, XYZ/A positions, and the active work coordinate system. */
