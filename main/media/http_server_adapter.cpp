@@ -945,6 +945,12 @@ esp_err_t machine_get_handler(httpd_req_t* request) {
         cJSON_AddBoolToObject(root, "reset_available",
                               firmware::application::machine_reset_available(
                                   connected, transfer_active)) == nullptr ||
+        cJSON_AddBoolToObject(root, "sleep_available",
+                              firmware::application::machine_sleep_available(
+                                  connected, status.state, transfer_active)) == nullptr ||
+        cJSON_AddBoolToObject(root, "wake_available",
+                              firmware::application::machine_wake_available(
+                                  connected, status.state, transfer_active)) == nullptr ||
         !add_machine_model(root, model_identifier) ||
         (motion_firmware_version.has_value()
              ? cJSON_AddStringToObject(root, "motion_firmware_version",
@@ -1137,6 +1143,28 @@ esp_err_t machine_post_handler(httpd_req_t* request) {
             return httpd_resp_sendstr(request, reason);
         }
         frame = firmware::application::make_machine_reset_frame();
+    } else if (action_name == "sleep") {
+        const auto [connected, state] = observed_machine_state();
+        if (!firmware::application::machine_sleep_available(
+                connected, state, machine_control_transfer_active())) {
+            cJSON_Delete(root);
+            httpd_resp_set_status(request, "409 Conflict");
+            return httpd_resp_sendstr(
+                request,
+                "Sleep requires an observed Idle state and no controller transfer");
+        }
+        frame = firmware::application::make_machine_sleep_frame();
+    } else if (action_name == "wake") {
+        const auto [connected, state] = observed_machine_state();
+        if (!firmware::application::machine_wake_available(
+                connected, state, machine_control_transfer_active())) {
+            cJSON_Delete(root);
+            httpd_resp_set_status(request, "409 Conflict");
+            return httpd_resp_sendstr(
+                request,
+                "Wake up requires an observed Sleep state and no controller transfer");
+        }
+        frame = firmware::application::make_machine_wake_frame();
     } else if (action_name == "jog") {
         cJSON* axis = cJSON_GetObjectItemCaseSensitive(root, "axis");
         cJSON* direction = cJSON_GetObjectItemCaseSensitive(root, "direction");

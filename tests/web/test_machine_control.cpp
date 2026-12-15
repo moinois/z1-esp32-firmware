@@ -68,6 +68,20 @@ TEST_CASE(web_control_reset_reboots_only_the_controller) {
     REQUIRE_EQ(text(frame.payload), std::string("reset\n"));
 }
 
+TEST_CASE(web_control_sleep_uses_the_controller_sleep_command) {
+    const auto frame = firmware::application::make_machine_sleep_frame();
+
+    REQUIRE_EQ(frame.type, 0xA2U);
+    REQUIRE_EQ(text(frame.payload), std::string("sleep"));
+}
+
+TEST_CASE(web_control_wake_uses_the_controller_reset_path) {
+    const auto frame = firmware::application::make_machine_wake_frame();
+
+    REQUIRE_EQ(frame.type, 0xA2U);
+    REQUIRE_EQ(text(frame.payload), std::string("reset\n"));
+}
+
 TEST_CASE(web_control_home_is_limited_to_connected_idle_or_alarm_states) {
     REQUIRE(firmware::application::machine_home_available(true, "Idle", false));
     REQUIRE(firmware::application::machine_home_available(true, "Alarm", false));
@@ -80,6 +94,18 @@ TEST_CASE(web_control_reset_requires_a_connected_controller_and_no_transfer) {
     REQUIRE(firmware::application::machine_reset_available(true, false));
     REQUIRE(!firmware::application::machine_reset_available(false, false));
     REQUIRE(!firmware::application::machine_reset_available(true, true));
+}
+
+TEST_CASE(web_control_sleep_and_wake_require_the_matching_controller_state) {
+    REQUIRE(firmware::application::machine_sleep_available(true, "Idle", false));
+    REQUIRE(!firmware::application::machine_sleep_available(true, "Sleep", false));
+    REQUIRE(!firmware::application::machine_sleep_available(true, "Idle", true));
+    REQUIRE(!firmware::application::machine_sleep_available(false, "Idle", false));
+
+    REQUIRE(firmware::application::machine_wake_available(true, "Sleep", false));
+    REQUIRE(!firmware::application::machine_wake_available(true, "Idle", false));
+    REQUIRE(!firmware::application::machine_wake_available(true, "Sleep", true));
+    REQUIRE(!firmware::application::machine_wake_available(false, "Sleep", false));
 }
 
 TEST_CASE(web_control_machine_identity_uses_the_read_only_model_command) {

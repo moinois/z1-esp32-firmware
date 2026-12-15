@@ -27,6 +27,7 @@ const jogButtons = [...document.querySelectorAll('.jog-button')];
 const homeButton = document.querySelector('#home-machine');
 const unlockButton = document.querySelector('#unlock-machine');
 const unlockDialog = document.querySelector('#unlock-dialog');
+const sleepButton = document.querySelector('#sleep-machine');
 const resetButton = document.querySelector('#reset-machine');
 const resetDialog = document.querySelector('#reset-dialog');
 const coordinateSystemElement = document.querySelector('#coordinate-system');
@@ -840,6 +841,11 @@ function applyMachineStatus(machine) {
   homeButton.disabled = !(connected && machine.home_available === true);
   const unlockAvailable = connected && machine.unlock_available === true;
   unlockButton.disabled = !unlockAvailable || unlockSequenceActive;
+  const sleeping = state === 'Sleep';
+  sleepButton.textContent = sleeping ? 'Wake up' : 'Sleep';
+  sleepButton.disabled = !(connected && (sleeping
+    ? machine.wake_available === true
+    : machine.sleep_available === true));
   resetButton.disabled = !(connected && machine.reset_available === true);
   renderPositions(machine);
   updateMdiAvailability();
@@ -1380,6 +1386,15 @@ unlockButton.addEventListener('click', () => {
 unlockDialog.addEventListener('close', () => {
   if (unlockDialog.returnValue === 'unlock') unlockMachine(false);
   if (unlockDialog.returnValue === 'safe-z') unlockMachine(true);
+});
+
+sleepButton.addEventListener('click', () => {
+  const waking = currentMachineState === 'Sleep';
+  sendMachineControl(
+    {action: waking ? 'wake' : 'sleep'},
+    waking ? 'Waking up the controller…' : 'Putting the machine to sleep…',
+    waking ? 'Wake up accepted; the controller will restart' : 'Sleep accepted',
+  );
 });
 
 resetButton.addEventListener('click', () => {

@@ -64,6 +64,16 @@ core::Frame make_machine_reset_frame() {
     return controller_reset_command();
 }
 
+core::Frame make_machine_sleep_frame() {
+    return general_command("sleep");
+}
+
+core::Frame make_machine_wake_frame() {
+    // The controller's physical button wakes SLEEP by issuing its normal
+    // controller reset, so the web control uses the same source-grounded path.
+    return controller_reset_command();
+}
+
 bool machine_home_available(bool connected, std::string_view state,
                             bool transfer_active) {
     return connected && !transfer_active &&
@@ -72,6 +82,16 @@ bool machine_home_available(bool connected, std::string_view state,
 
 bool machine_reset_available(bool connected, bool transfer_active) {
     return connected && !transfer_active;
+}
+
+bool machine_sleep_available(bool connected, std::string_view state,
+                             bool transfer_active) {
+    return connected && !transfer_active && state == "Idle";
+}
+
+bool machine_wake_available(bool connected, std::string_view state,
+                            bool transfer_active) {
+    return connected && !transfer_active && state == "Sleep";
 }
 
 core::Frame make_machine_model_query_frame() {
