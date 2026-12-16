@@ -2,12 +2,12 @@
 
 The repository has two GitHub Actions workflows. They use the same build
 scripts as local development; a release is not required to validate a pull
-request or a push to `main`.
+request or a push to `main` or `dev`.
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs for pushes to `main`, all pull requests, and a
-manual `workflow_dispatch`. It contains two independent jobs:
+`.github/workflows/ci.yml` runs for pushes to `main` and `dev`, all pull
+requests, and a manual `workflow_dispatch`. It contains two independent jobs:
 
 The first-party actions use their Node.js 24-based releases
 (`actions/checkout@v7`, `actions/upload-artifact@v7`, and, in the release
