@@ -47,9 +47,15 @@ std::optional<ValidatedUpdatePackage> UpdateValidationService::validate(
     port_.clear_attributes(aggregate_path);
     UpdateLoadResult loaded = port_.load_aggregate(aggregate_path);
     if (loaded.failure == UpdateLoadFailure::absent) {
-        const auto reset = controller_reset_command();
-        port_.send_controller_packet(
-            reset.type, core::BytesView(reset.payload.data(), reset.payload.size()));
+        // A staged controller image is handed off by UpdateControllerMonitor.
+        // Do not enqueue a second reset from aggregate validation: it can land
+        // between the LPC transfer frames and interrupt the staged transfer.
+        if (!port_.staged_controller_exists()) {
+            const auto reset = controller_reset_command();
+            port_.send_controller_packet(
+                reset.type,
+                core::BytesView(reset.payload.data(), reset.payload.size()));
+        }
         return std::nullopt;
     }
 

@@ -172,6 +172,13 @@ public:
         enqueue_generated_controller_frame(
             {type, {payload.begin(), payload.end()}});
     }
+    bool staged_controller_exists() const override {
+        struct stat information{};
+        const std::string path =
+            firmware::core::physical_sd_path("/lpc1768.bin");
+        return stat(path.c_str(), &information) == 0 &&
+               S_ISREG(information.st_mode);
+    }
     bool valid_mainboard_image(firmware::core::BytesView image) override {
         return validator_.valid_mainboard_image(image);
     }

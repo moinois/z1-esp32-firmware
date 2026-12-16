@@ -82,6 +82,9 @@ public:
     virtual void send_controller_packet(std::uint8_t type,
                                         core::BytesView payload) = 0;
 
+    /// Reports whether a staged controller image already owns the reset handoff.
+    virtual bool staged_controller_exists() const = 0;
+
     /// Delegates structural bootable-image validation to the ESP32-S3 adapter.
     virtual bool valid_mainboard_image(core::BytesView image) = 0;
 

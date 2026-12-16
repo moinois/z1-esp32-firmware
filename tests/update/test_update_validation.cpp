@@ -98,6 +98,11 @@ public:
         controller_payloads.emplace_back(payload.begin(), payload.end());
     }
 
+    // Reports whether the staged controller monitor owns the reset handoff.
+    bool staged_controller_exists() const override {
+        return staged_controller;
+    }
+
     // Validates only the declared mainboard image bytes.
     bool valid_mainboard_image(firmware::core::BytesView image) override {
         calls.emplace_back("validate-image");
@@ -111,6 +116,7 @@ public:
     }
 
     UpdateLoadResult load_result{UpdateLoadFailure::absent, {}};
+    bool staged_controller = false;
     bool image_is_valid = true;
     std::vector<std::string> calls;
     std::vector<std::string> paths;
@@ -150,6 +156,20 @@ TEST_CASE(upd_004_and_005_absent_aggregate_cleans_then_sends_exact_reset) {
     REQUIRE_EQ(port.controller_types, std::vector<std::uint8_t>({0xA2U}));
     REQUIRE_EQ(port.controller_payloads,
                std::vector<ByteVector>({{'r', 'e', 's', 'e', 't', '\n'}}));
+}
+
+TEST_CASE(upd_005_absent_aggregate_with_staged_controller_skips_duplicate_reset) {
+    FakeUpdateValidationPort port;
+    port.staged_controller = true;
+    UpdateValidationService validation(port);
+
+    REQUIRE(!validation.validate(10U).has_value());
+
+    REQUIRE_EQ(port.calls,
+               std::vector<std::string>({"remove-partial",
+                                         "clear-attributes", "load"}));
+    REQUIRE(port.controller_types.empty());
+    REQUIRE(port.controller_payloads.empty());
 }
 
 TEST_CASE(upd_020_nondestructive_load_failures_publish_and_leave_aggregate) {
